@@ -12,7 +12,7 @@ class BonpreuListCard extends HTMLElement {
     this._items = this._items || [];
     this._products = this._products || [];
     this._shop = this._shop || {};
-    this._carts = this._carts || [];
+    this._carts = this._carts || null;
     this._cart = this._cart || { cart: null, off: new Set(), message: "" };
     if (this.shadowRoot) return;
     this._out = el("div");
@@ -34,11 +34,17 @@ class BonpreuListCard extends HTMLElement {
   }
 
   _subscribe() {
-    if (this._unsub || !this.isConnected) return;
-    this._unsub = this._hass.connection.subscribeMessage(
+    if (this._unsub || this._retry || !this.isConnected) return;
+    const sub = this._unsub = this._hass.connection.subscribeMessage(
       (m) => { this._items = m.items || []; this._error = null; this._render(); this._loadShop(); },
       { type: "todo/item/subscribe", entity_id: this._list });
-    this._unsub.catch((e) => { this._error = e.message || "Cannot open the list"; this._render(); });
+    sub.catch((e) => {
+      if (this._unsub !== sub) return;
+      this._unsub = null;
+      this._retry = setTimeout(() => { this._retry = null; this._subscribe(); }, 10000);
+      this._error = e.message || "Cannot open the list";
+      this._render();
+    });
   }
 
   async _loadProducts() {

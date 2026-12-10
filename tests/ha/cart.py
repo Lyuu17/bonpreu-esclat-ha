@@ -1,4 +1,6 @@
 """The online shop: prices, offers, signing in and filling the cart."""
+from homeassistant.util import dt as dt_util
+
 from .helpers import LOADED, eq, person
 
 
@@ -49,10 +51,30 @@ async def run(hass, bonpreu, entry, call):
     got = next(r for r in await call(type="receipts") if r["changes"])
     eq((got["when"], [(c["what"], c["ordered"]["name"], c["ordered"]["qty"], c["ordered"]["price"], [p["name"] for p in c["came"]]) for c in got["changes"]]),
        (receipt["when"], [("replaced", "Cols", 2, 1.25, ["Naps"]), ("missing", "Pa", 1, 1.25, []), ("missing", "Sal", 1, 1.25, [])]), "changes to the order")
+    # what comes back later, and a bad order in between
+    today = str(dt_util.now().date())
+    shop.orders = [{**shop.orders[0], "id": "bad", "delivery": {"slot": {"startDate": today}}}, {**shop.orders[0], "delivery": {"slot": {"startDate": today}}}]
+    home.saved["orders"]["bad"] = {"account": "x", "day": today, "receipt": home.saved["orders"]["o-1"]["receipt"], "products": {}}
+    home.saved["orders"]["o-1"]["day"], shop.returned = today, True
+    before = home.updated
+    await home.async_orders()
+    eq([c["what"] for c in home.saved["orders"]["o-1"]["changes"]], ["replaced", "missing", "missing", "returned"], "returned later")
+    assert home.updated > before and hass.states.get("sensor.bonpreu_esclat_price_changes").attributes["updated"] == home.updated
+    shop.returned = False
     shop.orders = [{"id": "o-3"}]
     await home.async_orders()  # unreadable answers only log
     home.saved["orders"].clear()
     await home.async_rebuild()
+
+    # an unreadable cart is not an empty cart
+    posts, shop.no_cart = shop.posts, True
+    await call(**cart, items={"1": 9}, fails=True)
+    eq(shop.posts, posts, "nothing added blindly")
+    shop.no_cart = False
+
+    # an expired device token is not a lost sign-in
+    home.saved["device"]["token"], shop.access["anna"] = "expired", "expired"
+    await call(**cart, items={"1": 1})
 
     # access tokens expire, and the new sign-in token is saved
     shop.access["anna"] = "expired"

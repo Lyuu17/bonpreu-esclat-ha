@@ -28,6 +28,19 @@ def read_product(p):
             "offers": [{"id": o["promotionId"], "text": o["description"]} for o in p.get("promotions") or []]}
 
 
+def read_products(items):
+    """The readable ones: one odd product must not hide the others."""
+    out = []
+    for p in items:
+        try:
+            out.append(read_product(p))
+        except (KeyError, TypeError, ValueError, AttributeError):
+            continue
+    if items and not out:
+        raise ValueError("no readable products")
+    return out
+
+
 def read_cart(data):
     """{product id: quantity}. The same product may show up in several places of the answer: count it once."""
     found = {}
@@ -130,7 +143,7 @@ class Online:
         for n in range(0, len(old), BATCH):
             got = await self.as_device("PUT", "v1/products", json=old[n : n + BATCH])
             try:
-                for p in map(read_product, got["items"]):
+                for p in read_products(got["items"]):
                     self._prices[p["id"]] = (now, p)
             except (KeyError, TypeError, ValueError) as e:
                 raise ApiError("shop: unexpected answer") from e
@@ -141,8 +154,8 @@ class Online:
         got = await self.as_device("GET", "v4/products/search", params={
             "q": query, "screenSize": "S", "maxProductsToDecorate": 30, "maxPageSize": 30, "includeAdditionalPageInfo": "false"})
         try:
-            found = [read_product(p["product"]) for g in got["productGroups"] if g.get("type") != "featured"
-                     for p in g["products"] if p.get("product")]
+            found = read_products([p["product"] for g in got["productGroups"] if g.get("type") != "featured"
+                                   for p in g["products"] if p.get("product")])
         except (KeyError, TypeError, ValueError) as e:
             raise ApiError("shop: unexpected answer") from e
         return list({p["id"]: p for p in found}.values())
@@ -166,7 +179,7 @@ class Online:
 
 def state_matches(sent, received):
     """The shop hands our state back wrapped: mobile_<base64 address>_<base64 state>_<uuid>."""
-    return received == sent or base64.b64encode(sent.encode()).decode().rstrip("=") in received
+    return bool(sent) and (received == sent or base64.b64encode(sent.encode()).decode().rstrip("=") in received)
 
 
 class Cart:
@@ -177,8 +190,7 @@ class Cart:
         self._lock = asyncio.Lock()
 
     async def _renew(self):
-        got = await self._online.call("POST", "v1/authorize/refresh", await self._online.device(),
-                                      json={"refreshToken": self._refresh})
+        got = await self._online.as_device("POST", "v1/authorize/refresh", json={"refreshToken": self._refresh})
         if not (got or {}).get("token"):
             raise AuthError("shop sign-in expired")
         self._access = got["token"]
@@ -209,15 +221,21 @@ class Cart:
         async with self._lock:
             return read_order(await self._call("GET", f"v2/orders/{quote(order_id, safe='')}"))
 
+    async def _get_cart(self):
+        cart = await self._call("GET", "v1/carts/active")
+        if not cart:  # taking it for an empty cart would add everything again
+            raise ApiError("no cart in the answer")
+        return cart
+
     async def fill(self, wanted):
         """Bring the cart up to `wanted` {product id: quantity}. Never takes anything out, and pressing twice adds nothing."""
         async with self._lock:
-            have = read_cart(await self._call("GET", "v1/carts/active"))
+            have = read_cart(await self._get_cart())
             missing = {i: n - int(have.get(i, 0)) for i, n in wanted.items() if n > have.get(i, 0)}
             if missing:
                 await self._call("POST", "v2/carts/active", json=[
                     {"retailerProductId": i, "delta": n} for i, n in missing.items()])
-            after = await self._call("GET", "v1/carts/active")
+            after = await self._get_cart()
             have = read_cart(after)
             return {"added": sum(missing.values()), "missing": [i for i, n in wanted.items() if have.get(i, 0) < n],
                     "total": read_total(after)}

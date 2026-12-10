@@ -3,7 +3,7 @@ import { plain } from "./dom.js";
 
 export function parseItem(summary) {
   const [, qty, name, price, kg] = /^(?:(\d+)× )?(.*?)(?: \((\d+[.,]\d{2}) €(\/kg)?\))?$/s.exec(summary.trim());
-  return { qty: Number(qty || 1), name, price: price && !kg ? Number(price.replace(",", ".")) : null, kg: Boolean(kg) };
+  return { qty: Math.min(99, Math.max(1, Number(qty || 1))), name, price: price && !kg ? Number(price.replace(",", ".")) : null, kg: Boolean(kg) };
 }
 
 export const withQty = (summary, qty) => (qty > 1 ? `${qty}× ` : "") + summary.trim().replace(/^\d+× /, "");

@@ -11,6 +11,7 @@ const button = (text, className, onclick) => {
 // state: what the card remembers between redraws. redraw(): draw again. send(cart, items): ask Home Assistant.
 export function cartNodes(state, lines, carts, redraw, send) {
   const say = state.message ? [el("div", { className: "msg", textContent: state.message })] : [];
+  if (!carts) return say; // not known yet
   if (!carts.length) {
     return [el("div", { className: "ctas" }, button("Sign in to use your Bonpreu cart", "cta", () => window.open("/config/integrations/integration/bonpreu_esclat", "_top")), appLink()),
       el("div", { className: "sub", textContent: "On the page that opens, tap ⋮ next to your name, then Reconfigure." })];

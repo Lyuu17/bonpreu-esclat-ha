@@ -31,4 +31,6 @@ assert.deepEqual(unify([milk, { ...milk, qty: 2, amount: 2.2 }, { ...milk, price
 const ordered = { name: "Pa", qty: 2, price: 1 };
 assert.equal(changeText({ what: "replaced", ordered, came: [{ name: "Coca", qty: 2, price: 1.5 }] }), "Replaced: 2 × Pa (1.00 €) → 2 × Coca (1.50 €)");
 assert.equal(changeText({ what: "missing", ordered, came: [] }), "Not delivered: 2 × Pa (1.00 €)");
+assert.equal(parseItem("99999999999× Llet").qty, 99);
+assert.equal(parseItem("0× Llet").qty, 1);
 console.log("list ok");

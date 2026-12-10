@@ -182,7 +182,7 @@ class FakeShop:
         self.bonpreu, self.login, self.state = bonpreu, None, "STATE-1234"
         self.device, self.access, self.refresh, self.carts = None, {}, {}, {}
         self.broken = self.forged = self.ask_pin = self.pinning = self.sold_out = False
-        self.count, self.orders = 0, []
+        self.count, self.orders, self.posts, self.no_cart, self.returned = 0, [], 0, False, False
 
     def routes(self):
         return [web.get("/shop/v1/mobileDevice/{id}", self.get_device), web.put("/shop/v1/mobileDevice/{id}", self.put_device),
@@ -242,7 +242,8 @@ class FakeShop:
         return self.tokens(self.login)
 
     async def renew(self, r):
-        assert self.is_device(r)
+        if not self.is_device(r):
+            return web.Response(status=401)
         user = FakeBonpreu.who(self.refresh, (await r.json())["refreshToken"])
         return self.tokens(user) if user else web.Response(status=401)
 
@@ -257,11 +258,11 @@ class FakeShop:
     async def products(self, r):
         if not self.is_device(r) or self.broken:
             return web.Response(status=500)
-        return web.json_response({"items": [
+        return web.json_response({"items": [{"retailerProductId": "odd", "price": None}, *(
             {"retailerProductId": i, "description": self.PRODUCTS[i][0], "available": not self.sold_out,
              "price": {"each": {"currency": "EUR", "amount": self.PRODUCTS[i][1]}, "per": ""},
              "promotions": [{"promotionId": "x", "description": self.PRODUCTS[i][2]}] if self.PRODUCTS[i][2] else []}
-            for i in await r.json() if i in self.PRODUCTS]})
+            for i in await r.json() if i in self.PRODUCTS)]})
 
     def basket(self, r):
         user = FakeBonpreu.who(self.access, self.token(r))
@@ -270,6 +271,8 @@ class FakeShop:
     async def cart(self, r):
         if (have := self.basket(r)) is None:
             return web.Response(status=401)
+        if self.no_cart:
+            return web.Response(status=404)
         return web.json_response({"items": [{"quantity": n, "product": {"retailerProductId": i}} for i, n in have.items()],
                                   "groups": [{"retailerProductId": i, "quantity": n} for i, n in have.items()],
                                   "totals": {"itemPriceAfterPromos": {"amount": "4.50"}}})
@@ -279,6 +282,8 @@ class FakeShop:
             return web.Response(status=401)
         if r.match_info["id"] == "recent":
             return web.json_response({"upcoming": [], "delivered": self.orders})
+        if r.match_info["id"] == "bad":
+            return web.json_response({})
         assert r.match_info["id"] == "o-1"
 
         def item(i, name, n):
@@ -287,11 +292,12 @@ class FakeShop:
             {"retailerProductId": "2", "name": "MARCA Arros rodo 1kg", "quantity": 1, "prices": {"retail": {"amount": "1.50"}}}],
             "substitutes": [{**item("8", "Cols", 2), "substitutes": [{**item("9", "Naps", 2), "status": "ACCEPTED"}]},
                             {**item("5", "Pa", 1), "substitutes": [{**item("6", "Pa dolç", 1), "status": "REJECTED"}]}],
-            "missings": [item("7", "Sal", 1)]}})
+            "missings": [item("7", "Sal", 1)], "returns": [item("4", "Oli", 1)] if self.returned else []}})
 
     async def add(self, r):
         if (have := self.basket(r)) is None:
             return web.Response(status=401)
+        self.posts += 1
         for x in await r.json():
             if not self.sold_out:
                 have[x["retailerProductId"]] = have.get(x["retailerProductId"], 0) + x["delta"]

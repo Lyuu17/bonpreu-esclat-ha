@@ -62,6 +62,8 @@ class Client:
 
     async def purchases(self):
         data = await self._get("/loyalty/transactions?onlyFuelTransactions=false&showDonations=true")
+        if not isinstance(data, dict) or not isinstance(data.get("details"), list):
+            raise ApiError("receipts not understood")
         # the list also holds wallet refunds and donations: those have no store
         return [t for t in data["details"] if t.get("totalAmount") and t.get("storeId") != "0"]
 

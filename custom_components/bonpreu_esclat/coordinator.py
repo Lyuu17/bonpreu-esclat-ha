@@ -48,7 +48,10 @@ class Coordinator(DataUpdateCoordinator):
     async def _async_update_data(self):
         try:
             for t in await self.client.purchases():
-                await self._add_receipt(t)
+                try:
+                    await self._add_receipt(t)
+                except (KeyError, TypeError, ValueError) as e:  # one odd purchase must not block the others
+                    _LOGGER.warning("A purchase could not be read: %r", e)
         except AuthError as e:
             raise ConfigEntryAuthFailed(str(e)) from e
         except ApiError as e:

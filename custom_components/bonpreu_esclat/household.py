@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 import json
 import logging
 from pathlib import Path
@@ -37,6 +38,7 @@ class Household:
         self.hass = hass
         self.owner = None  # entry id of the account that carries the household's sensors
         self.products = []
+        self.updated = ""
         self.catalog = Catalog([])
         self.saved = {"receipts": {}, "aliases": {}, "variable": [], "device": {}, "picked": {}, "matches": {}, "orders": {}}
         self._store = Store(hass, 1, DOMAIN)
@@ -135,6 +137,7 @@ class Household:
         self.products = await self.hass.async_add_executor_job(
             build, self.receipts, dict(self.saved["aliases"]), list(self.saved["variable"]), self.catalog,
             dict(self.saved["picked"]), self.matches)
+        self.updated = dt_util.utcnow().isoformat()
         for c in self.accounts:
             c.async_update_listeners()
 
@@ -171,22 +174,32 @@ class Household:
 
     async def async_orders(self):
         """Online orders say exactly which products their receipts hold."""
-        new = False
+        new, recent = False, str(dt_util.now().date() - timedelta(days=30))
         for c in self.accounts:
             try:
-                for o in await c.cart.orders() if c.cart else []:
-                    rid = next((k for k, r in self.saved["receipts"].items() if r["ok"] and r["when"][:10] == o["day"]
-                                    and abs(r["total"] - o["total"]) < 0.011), None)
-                    if not rid or "changes" in self.saved["orders"].get(o["id"], {}):
-                        continue
-                    bought, changes = await c.cart.order(o["id"])
-                    found = matching.from_order(self.saved["receipts"][rid]["items"], bought)
-                    self.saved["orders"][o["id"]] = {"account": c.config_entry.unique_id, "day": o["day"], "receipt": rid,
-                                                     "changes": changes, "products": {
-                        n: {"id": p["id"], "name": p["name"]} for n, p in found.items()}}
-                    new = True
+                orders = await c.cart.orders() if c.cart else []
             except (ApiError, AuthError) as e:
                 _LOGGER.warning("Bonpreu orders not available: %s", e)
+                continue
+            for o in orders:
+                old = self.saved["orders"].get(o["id"], {})
+                if "changes" in old and o["day"] < recent:  # later, nothing gets returned any more
+                    continue
+                rid = old.get("receipt") or next((k for k, r in self.saved["receipts"].items() if r["ok"] and r["when"][:10] == o["day"]
+                                                  and abs(r["total"] - o["total"]) < 0.011), None)
+                if rid not in self.saved["receipts"]:
+                    continue
+                try:
+                    bought, changes = await c.cart.order(o["id"])
+                except (ApiError, AuthError) as e:
+                    _LOGGER.warning("A Bonpreu order is not available: %s", e)
+                    continue
+                found = matching.from_order(self.saved["receipts"][rid]["items"], bought)
+                order = {"account": c.config_entry.unique_id, "day": o["day"], "receipt": rid, "changes": changes, "products": {
+                    **old.get("products", {}), **{n: {"id": p["id"], "name": p["name"]} for n, p in found.items()}}}
+                if order != old:
+                    self.saved["orders"][o["id"]] = order
+                    new = True
         if new:
             await self.async_save()
             await self.async_rebuild()

@@ -70,6 +70,7 @@ class PriceChanges(HouseholdEntity, SensorEntity):
     """Products whose price on the last purchase differs from the purchase before."""
 
     _attr_icon = "mdi:trending-up"
+    _unrecorded_attributes = frozenset({"updated"})  # tells the cards to load again
 
     @property
     def _changed(self):
@@ -81,5 +82,5 @@ class PriceChanges(HouseholdEntity, SensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return {"products": [{"name": p["name"], "price": p["price"], "change": p["change"], "date": p["date"]}
+        return {"updated": self.household.updated, "products": [{"name": p["name"], "price": p["price"], "change": p["change"], "date": p["date"]}
                              for p in self._changed[:30]]}
