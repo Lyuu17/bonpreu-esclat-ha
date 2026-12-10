@@ -188,7 +188,7 @@ class FakeShop:
         return [web.get("/shop/v1/mobileDevice/{id}", self.get_device), web.put("/shop/v1/mobileDevice/{id}", self.put_device),
                 web.get("/shop/v1/authorize/uris", self.uris), web.post("/shop/v1/authorize", self.exchange),
                 web.post("/shop/v1/authorize/refresh", self.renew), web.put("/shop/v1/products", self.products), web.get("/shop/v4/products/search", self.search),
-                web.get("/shop/v1/carts/active", self.cart), web.post("/shop/v2/carts/active", self.add),
+                web.get("/shop/v1/carts/active", self.cart), web.post("/shop/v2/carts/active", self.add), web.get("/shop/v2/orders/recent", self.orders),
                 web.get("/web/authorize", self.authorize), web.get("/web/sso-login", self.sso), web.get("/web/sso-login/auth", self.sso_auth)]
 
     def token(self, r):
@@ -273,6 +273,10 @@ class FakeShop:
         return web.json_response({"items": [{"quantity": n, "product": {"retailerProductId": i}} for i, n in have.items()],
                                   "groups": [{"retailerProductId": i, "quantity": n} for i, n in have.items()],
                                   "totals": {"itemPriceAfterPromos": {"amount": "4.50"}}})
+
+    async def orders(self, r):
+        user = FakeBonpreu.who(self.access, self.token(r))
+        return web.json_response({user: 1}) if user else web.Response(status=401)
 
     async def add(self, r):
         if (have := self.basket(r)) is None:

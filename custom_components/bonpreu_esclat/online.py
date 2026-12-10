@@ -171,6 +171,10 @@ class Cart:
             await self._renew()
             return await self._online.call(method, path, self._access, **kw)
 
+    async def orders(self, path, params):
+        """What the shop answers about past orders, as it is."""
+        return await self._call("GET", path, params=params)
+
     async def fill(self, wanted):
         """Bring the cart up to `wanted` {product id: quantity}. Never takes anything out, and pressing twice adds nothing."""
         async with self._lock:

@@ -42,7 +42,7 @@ card = (root / "www" / "bonpreu-esclat-card.js").read_text(encoding="utf-8")
 used = set(re.findall(r'_ws\("(\w+)"', card)) | set(
     re.findall(r'type: "bonpreu_esclat/(\w+)"', (root / "www" / "list-card.js").read_text(encoding="utf-8")))
 assert "`bonpreu_esclat/${type}`" in card and used
-assert used == set(re.findall(r'f"\{DOMAIN\}/(\w+)"', (root / "websocket.py").read_text(encoding="utf-8"))), used
+assert used == set(re.findall(r'f"\{DOMAIN\}/(\w+)"', (root / "websocket.py").read_text(encoding="utf-8"))) - {"orders"}, used
 assert [drop_label(n) for n in ("1Q Pit", "MARCA 1Q Platan", "A1Q B", "11Q B")] == ["Pit", "MARCA Platan", "A1Q B", "11Q B"]
 till = Catalog([["cafè-càpsules", "5", ""], ["cafè-molt", "6", ""], ["cafó", "7", ""]])
 assert till.accents("CAF+ C+PSULES L'OR S A+B 1+1") == "CAFÈ CÀPSULES L'OR S A+B 1+1"

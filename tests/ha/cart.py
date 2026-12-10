@@ -40,6 +40,11 @@ async def run(hass, bonpreu, entry, call):
         await call(**cart, items=bad, fails=True)
     await call(type="fill_cart", cart="someone else", items={"1": 1}, fails=True)
 
+    # orders: only orders
+    eq(await call(type="orders", cart=entry.entry_id, path="v2/orders/recent"), {"anna": 1}, "orders")
+    for bad in ("v1/user/current", "v1/carts/active", "v2/orders/../user", "v2/orders/a?b=c", "v2/orders/recent\n", "https://x/v2/orders"):
+        await call(type="orders", cart=entry.entry_id, path=bad, fails=True)
+
     # access tokens expire, and the new sign-in token is saved
     shop.access["anna"] = "expired"
     await call(**cart, items={"1": 1})

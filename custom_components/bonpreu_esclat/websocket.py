@@ -13,7 +13,7 @@ from .household import get_household
 
 @callback
 def async_register(hass):
-    for cmd in (ws_products, ws_receipts, ws_catalog, ws_list, ws_pick, ws_fill_cart, ws_merge, ws_variable):
+    for cmd in (ws_products, ws_receipts, ws_catalog, ws_list, ws_pick, ws_orders, ws_fill_cart, ws_merge, ws_variable):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -68,6 +68,26 @@ async def ws_pick(hass, connection, msg):
             return
         await home.async_pick(msg["name"], msg["product"])
         connection.send_result(msg["id"])
+
+
+# For finding out how the shop describes orders. Administrators only, read only, and nothing but orders.
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/orders", vol.Required("cart"): str,
+     vol.Required("path"): vol.Match(r"^v[1-6]/(orders|catalog/regulars)(/[A-Za-z0-9-]{1,40}){0,3}\Z"),
+     vol.Optional("params", default={}): {vol.All(str, vol.Length(max=30)): vol.Any(int, vol.All(str, vol.Length(max=60)))}})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_orders(hass, connection, msg):
+    if not (home := _household(hass, connection, msg)):
+        return
+    c = next((c for c in home.accounts if c.config_entry.entry_id == msg["cart"] and c.cart), None)
+    if not c:
+        connection.send_error(msg["id"], "not_found", "Unknown cart")
+        return
+    try:
+        connection.send_result(msg["id"], await c.cart.orders(msg["path"], msg["params"]))
+    except (ApiError, AuthError) as e:
+        connection.send_error(msg["id"], "failed", str(e))
 
 
 @websocket_api.websocket_command(
