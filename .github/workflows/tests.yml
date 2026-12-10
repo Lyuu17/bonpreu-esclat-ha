@@ -12,7 +12,7 @@ jobs:
     name: Works in Home Assistant
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Run tests in the latest Home Assistant
         run: |
           run() { docker run --rm -v "$PWD:/repo:ro" --entrypoint python3 ghcr.io/home-assistant/home-assistant:stable -B "/repo/tests/$1"; }
@@ -23,12 +23,12 @@ jobs:
     name: Home Assistant's own checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: home-assistant/actions/hassfest@master
   bonpreu:
     name: Bonpreu has not changed
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: docker run --rm -v "$PWD:/repo:ro" --entrypoint python3 ghcr.io/home-assistant/home-assistant:stable -B /repo/tests/live_bonpreu.py

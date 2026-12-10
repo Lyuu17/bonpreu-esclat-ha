@@ -25,7 +25,7 @@ Home Assistant keeps the token, dates, stores, products, prices and totals. It n
 
 ## Limits
 
-- New products have no price: the online shop blocks automated access to its product pages.
+- New products have no price: Bonpreu's app does not give one, and the online shop blocks automated visits to its product pages.
 - Online receipts show one total discount, so tracked prices are before discounts.
 - Fresh food without kg on the receipt can look like a price change. Tick "Sold by weight" on the card.
 - The same product can have different names online and in store. Use "Same product as…" on the card.
