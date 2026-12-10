@@ -1,0 +1,34 @@
+name: Tests
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 6 * * 1"
+permissions:
+  contents: read
+jobs:
+  integration:
+    name: Works in Home Assistant
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run tests in the latest Home Assistant
+        run: |
+          run() { docker run --rm -v "$PWD:/repo:ro" --entrypoint python3 ghcr.io/home-assistant/home-assistant:stable -B "/repo/tests/$1"; }
+          run test_logic.py
+          run test_home_assistant.py
+      - run: node --check custom_components/bonpreu_esclat/www/bonpreu-esclat-card.js
+  hassfest:
+    name: Home Assistant's own checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: home-assistant/actions/hassfest@master
+  bonpreu:
+    name: Bonpreu has not changed
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker run --rm -v "$PWD:/repo:ro" --entrypoint python3 ghcr.io/home-assistant/home-assistant:stable -B /repo/tests/live_bonpreu.py

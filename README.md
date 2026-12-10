@@ -9,7 +9,7 @@ Unofficial. Not affiliated with Bonpreu Esclat, and it can stop working whenever
 ## Install
 
 1. HACS → three dots → Custom repositories → add this repository as type **Integration**, then download it and restart Home Assistant.
-2. Settings → Devices & services → Add integration → **Bonpreu Esclat**, and sign in with your Bonpreu email and password. They are used once to get a token and are not saved.
+2. Settings → Devices & services → Add integration → **Bonpreu Esclat**, and sign in with your Bonpreu email and password, then the PIN it emails you. They are used once to get a token and are not saved.
 3. Add the card to a dashboard:
 
 ```yaml
@@ -30,3 +30,7 @@ Home Assistant keeps the token, dates, stores, products, prices and totals. It n
 - Fresh food without kg on the receipt can look like a price change. Tick "Sold by weight" on the card.
 - The same product can have different names online and in store. Use "Same product as…" on the card.
 - A receipt whose lines do not add up to its total is left out of the price history.
+
+## Tests
+
+Every change runs the integration inside a real Home Assistant against a pretend Bonpreu (`tests/`). Once a week the same tests run against the newest Home Assistant, and another check looks at Bonpreu's public sign-in page and catalog to spot changes on their side.

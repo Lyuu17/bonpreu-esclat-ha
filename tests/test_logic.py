@@ -1,5 +1,6 @@
 """Run: python tests/test_logic.py (invented data, no Home Assistant needed)."""
 import pathlib
+import re
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "custom_components" / "bonpreu_esclat"))
@@ -25,4 +26,11 @@ assert set(out) == {"MARCA Arros rodo 1kg", "POMES (kg)"}
 assert build(receipts, {}, ["MARCA Arros rodo 1kg"])[0]["change"] == 0
 assert "Fruita (kg)" in {p["name"] for p in build(receipts, {"POMES": "Fruita"}, [])}
 assert [h["id"] for h in cat.search("arros rodo")] == ["1"] and cat.search("a") == [] and cat.match("altra") is None
-print("ok")
+
+# every command the card calls exists in the integration
+root = pathlib.Path(__file__).resolve().parent.parent / "custom_components" / "bonpreu_esclat"
+card = (root / "www" / "bonpreu-esclat-card.js").read_text(encoding="utf-8")
+used = set(re.findall(r'_ws\("(\w+)"', card))
+assert "`bonpreu_esclat/${type}`" in card and used
+assert used == set(re.findall(r'f"\{DOMAIN\}/(\w+)"', (root / "__init__.py").read_text(encoding="utf-8"))), used
+print("logic ok")

@@ -7,17 +7,21 @@ from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow
 from homeassistant.helpers.aiohttp_client import async_create_clientsession, async_get_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
-from .client import ApiError, AuthError, CaptchaError, Client, sign_in
+from .client import ApiError, AuthError, CaptchaError, Client, SignIn
 from .const import DOMAIN
 
 SECRET = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 EMAIL = TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL))
 MENU = ["login", "token"]
-MAX_WRONG = 2  # Bonpreu's own page asks for a captcha after a few wrong passwords: stop before that
+# Bonpreu's own page asks for a captcha after a few wrong passwords: stop before that
+MAX_WRONG = 2
+MAX_WRONG_PIN = 3
 
 
 class Flow(ConfigFlow, domain=DOMAIN):
     _wrong = 0
+    _wrong_pin = 0
+    _signin = None
 
     async def async_step_user(self, user_input=None):
         return self.async_show_menu(step_id="user", menu_options=MENU)
@@ -33,8 +37,10 @@ class Flow(ConfigFlow, domain=DOMAIN):
         if user_input:
             # own cookie jar, dropped afterwards; the password is used once and never saved
             session = async_create_clientsession(self.hass, cookie_jar=aiohttp.CookieJar(quote_cookie=False))
+            self._signin = SignIn(session)
             try:
-                return self._finish(await sign_in(session, user_input["email"].strip(), user_input["password"]))
+                token = await self._signin.start(user_input["email"].strip(), user_input["password"])
+                return self._finish(token) if token else await self.async_step_pin()
             except AuthError:
                 self._wrong += 1
                 if self._wrong >= MAX_WRONG:
@@ -46,6 +52,21 @@ class Flow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
         return self.async_show_form(step_id="login", errors=errors, data_schema=vol.Schema(
             {vol.Required("email"): EMAIL, vol.Required("password"): SECRET}))
+
+    async def async_step_pin(self, user_input=None):
+        errors = {}
+        if user_input:
+            try:
+                if token := await self._signin.pin("".join(filter(str.isdigit, user_input["pin"]))):
+                    return self._finish(token)
+            except AuthError:
+                self._wrong_pin += 1
+                if self._wrong_pin >= MAX_WRONG_PIN:
+                    return self.async_abort(reason="use_browser")
+                errors["base"] = "invalid_pin"
+            except ApiError:
+                return self.async_abort(reason="pin_failed")
+        return self.async_show_form(step_id="pin", errors=errors, data_schema=vol.Schema({vol.Required("pin"): str}))
 
     async def async_step_token(self, user_input=None):
         errors = {}

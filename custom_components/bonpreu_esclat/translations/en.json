@@ -29,17 +29,26 @@
         "data": {
           "refresh_token": "Refresh token"
         }
+      },
+      "pin": {
+        "title": "Enter the PIN",
+        "description": "Bonpreu emailed you a 6-digit PIN. If it has not arrived, check your spam folder.",
+        "data": {
+          "pin": "PIN"
+        }
       }
     },
     "error": {
       "invalid_auth": "Bonpreu rejected this token",
       "cannot_connect": "Could not reach Bonpreu",
-      "invalid_login": "Wrong email or password"
+      "invalid_login": "Wrong email or password",
+      "invalid_pin": "Wrong PIN, try again"
     },
     "abort": {
       "single_instance_allowed": "Already set up",
       "reauth_successful": "Signed in again",
-      "use_browser": "Bonpreu may ask for a captcha now. Check your password on their website, or start again and use a token."
+      "use_browser": "Too many wrong tries, or Bonpreu wants a captcha. Check your login on their website, or start again and use a token.",
+      "pin_failed": "Bonpreu did not accept the PIN or it expired. Start again to get a new one."
     }
   },
   "entity": {

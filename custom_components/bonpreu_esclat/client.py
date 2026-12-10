@@ -34,14 +34,19 @@ class CaptchaError(Exception):
     """Bonpreu wants a captcha: only a browser sign-in works."""
 
 
-def read_form(page, base):
-    """(action url, hidden fields) of the sign-in form, or None. Refuses any form that posts outside Bonpreu's login."""
-    form = re.search(r'<form\b[^>]*id="kc-form-login"[^>]*>.*?</form>', page, re.S)
+LOGIN_FORM, PIN_FORM = "kc-form-login", "kc-email-totp-code-login-form"
+
+
+def read_form(page, base, form_id):
+    """(action url, hidden fields) of a sign-in form, or None. Refuses any form that posts outside Bonpreu's login."""
+    form = re.search(rf'<form\b[^>]*id="{form_id}"[^>]*>.*?</form>', page, re.S)
     if not form:
         return None
+
     def attr(tag, name):
-        m = re.search(rf'\b{name}="([^"]*)"', tag)
+        m = re.search(rf'\s{name}="([^"]*)"', tag)
         return html.unescape(m[1]) if m else ""
+
     action = urljoin(base, attr(form[0].split(">", 1)[0], "action"))
     if not action.startswith(REALM):
         return None
@@ -49,44 +54,75 @@ def read_form(page, base):
     return action, hidden
 
 
-async def sign_in(session, email, password) -> str:
-    """Sign in like the app does and return a refresh token. `session` needs its own cookie jar.
+class SignIn:
+    """Signs in like the app does. `session` needs its own cookie jar.
 
-    Email and password are only sent to Bonpreu's login page, never kept or logged.
+    start() and pin() return a refresh token, or None when Bonpreu wants the PIN it just emailed.
+    Email, password and PIN only go to Bonpreu's login pages and are never kept or logged.
     """
-    verifier, state = secrets.token_urlsafe(64), secrets.token_urlsafe(16)
-    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
-    try:
-        async with session.get(f"{OIDC}/auth", timeout=TIMEOUT, params={
-                "client_id": "appMobileNew", "redirect_uri": REDIRECT, "response_type": "code", "state": state,
-                "scope": "openid email profile offline_access", "code_challenge": challenge,
-                "code_challenge_method": "S256"}) as r:
-            r.raise_for_status()
-            form = read_form(await r.text(), str(r.url))
+
+    def __init__(self, session):
+        self._session, self._pin_form = session, None
+        self._verifier, self._state = secrets.token_urlsafe(64), secrets.token_urlsafe(16)
+
+    async def start(self, email, password):
+        challenge = base64.urlsafe_b64encode(hashlib.sha256(self._verifier.encode()).digest()).rstrip(b"=").decode()
+        try:
+            async with self._session.get(f"{OIDC}/auth", timeout=TIMEOUT, params={
+                    "client_id": "appMobileNew", "redirect_uri": REDIRECT, "response_type": "code", "state": self._state,
+                    "scope": "openid email profile offline_access", "code_challenge": challenge,
+                    "code_challenge_method": "S256"}) as r:
+                r.raise_for_status()
+                form = read_form(await r.text(), str(r.url), LOGIN_FORM)
+        except (aiohttp.ClientError, TimeoutError, ValueError) as e:
+            raise ApiError(f"sign-in: {type(e).__name__}") from None
         if not form:
             raise ApiError("sign-in page changed")
         url, fields = form
         if fields.get("bp-recaptcha-required") == "true":
             raise CaptchaError
-        async with session.post(url, data={**fields, "username": email, "password": password, "login": ""},
-                                timeout=TIMEOUT, allow_redirects=False) as r:
-            if r.status == 200:  # the form again: wrong password, or a captcha
-                again = read_form(await r.text(), url)
-                if again and again[1].get("bp-recaptcha-required") == "true":
-                    raise CaptchaError
-                raise AuthError("sign-in rejected")
-            r.raise_for_status()
-            target = r.headers.get("Location", "")
-        query = parse_qs(urlsplit(target).query)
-        if not target.startswith(REDIRECT) or query.get("state") != [state] or "code" not in query:
-            raise ApiError("sign-in needs an extra step in a browser")
-        async with session.post(TOKEN_URL, timeout=TIMEOUT, data={
+        return await self._submit(url, {**fields, "username": email, "password": password, "login": ""})
+
+    async def pin(self, code):
+        url, fields = self._pin_form
+        return await self._submit(url, {**fields, "code": code}, is_pin=True)
+
+    async def _submit(self, url, data, is_pin=False):
+        method = "POST"
+        try:
+            for _ in range(6):
+                async with self._session.request(method, url, data=data, timeout=TIMEOUT, allow_redirects=False) as r:
+                    r.raise_for_status()
+                    target, page = r.headers.get("Location", ""), await r.text()
+                if not target:
+                    break
+                target = urljoin(url, target)
+                if target.startswith(REDIRECT):
+                    return await self._exchange(parse_qs(urlsplit(target).query))
+                if not target.startswith(REALM):
+                    raise ApiError("sign-in needs an extra step in a browser")
+                method, url, data = "GET", target, None
+        except (aiohttp.ClientError, TimeoutError, ValueError, KeyError) as e:
+            raise ApiError(f"sign-in: {type(e).__name__}") from None
+        if form := read_form(page, url, PIN_FORM):
+            self._pin_form = form
+            if is_pin:
+                raise AuthError("PIN rejected")
+            return None
+        if (form := read_form(page, url, LOGIN_FORM)) and not is_pin:
+            if form[1].get("bp-recaptcha-required") == "true":
+                raise CaptchaError
+            raise AuthError("sign-in rejected")
+        raise ApiError("sign-in needs an extra step in a browser")
+
+    async def _exchange(self, query):
+        if query.get("state") != [self._state] or "code" not in query:
+            raise ApiError("sign-in rejected by Bonpreu")
+        async with self._session.post(TOKEN_URL, timeout=TIMEOUT, data={
                 "grant_type": "authorization_code", "client_id": "appMobileNew", "code": query["code"][0],
-                "redirect_uri": REDIRECT, "code_verifier": verifier}) as r:
+                "redirect_uri": REDIRECT, "code_verifier": self._verifier}) as r:
             r.raise_for_status()
             return (await r.json())["refresh_token"]
-    except (aiohttp.ClientError, TimeoutError, ValueError, KeyError) as e:
-        raise ApiError(f"sign-in: {type(e).__name__}") from None
 
 
 class Client:
