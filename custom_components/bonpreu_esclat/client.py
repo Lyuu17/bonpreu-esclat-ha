@@ -3,13 +3,18 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import hashlib
 import html
 import re
-from urllib.parse import quote
+import secrets
+from urllib.parse import parse_qs, quote, urljoin, urlsplit
 
 import aiohttp
 
-TOKEN_URL = "https://app.bonpreu.cat/keycloak/realms/bonpreu/protocol/openid-connect/token"
+REALM = "https://app.bonpreu.cat/keycloak/realms/bonpreu/"
+OIDC = f"{REALM}protocol/openid-connect"
+TOKEN_URL = f"{OIDC}/token"
+REDIRECT = "cat.bonpreuesclat://oauth/callback"
 API = "https://app.bonpreu.cat/api"
 SHOP = "https://www.compraonline.bonpreuesclat.cat"
 SITEMAP = f"{SHOP}/sitemaps/sitemap-products-part1.xml"
@@ -23,6 +28,65 @@ class AuthError(Exception):
 
 class ApiError(Exception):
     """Bonpreu could not be reached or answered something unexpected."""
+
+
+class CaptchaError(Exception):
+    """Bonpreu wants a captcha: only a browser sign-in works."""
+
+
+def read_form(page, base):
+    """(action url, hidden fields) of the sign-in form, or None. Refuses any form that posts outside Bonpreu's login."""
+    form = re.search(r'<form\b[^>]*id="kc-form-login"[^>]*>.*?</form>', page, re.S)
+    if not form:
+        return None
+    def attr(tag, name):
+        m = re.search(rf'\b{name}="([^"]*)"', tag)
+        return html.unescape(m[1]) if m else ""
+    action = urljoin(base, attr(form[0].split(">", 1)[0], "action"))
+    if not action.startswith(REALM):
+        return None
+    hidden = {attr(t, "name"): attr(t, "value") for t in re.findall(r"<input\b[^>]*>", form[0]) if attr(t, "type") == "hidden"}
+    return action, hidden
+
+
+async def sign_in(session, email, password) -> str:
+    """Sign in like the app does and return a refresh token. `session` needs its own cookie jar.
+
+    Email and password are only sent to Bonpreu's login page, never kept or logged.
+    """
+    verifier, state = secrets.token_urlsafe(64), secrets.token_urlsafe(16)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    try:
+        async with session.get(f"{OIDC}/auth", timeout=TIMEOUT, params={
+                "client_id": "appMobileNew", "redirect_uri": REDIRECT, "response_type": "code", "state": state,
+                "scope": "openid email profile offline_access", "code_challenge": challenge,
+                "code_challenge_method": "S256"}) as r:
+            r.raise_for_status()
+            form = read_form(await r.text(), str(r.url))
+        if not form:
+            raise ApiError("sign-in page changed")
+        url, fields = form
+        if fields.get("bp-recaptcha-required") == "true":
+            raise CaptchaError
+        async with session.post(url, data={**fields, "username": email, "password": password, "login": ""},
+                                timeout=TIMEOUT, allow_redirects=False) as r:
+            if r.status == 200:  # the form again: wrong password, or a captcha
+                again = read_form(await r.text(), url)
+                if again and again[1].get("bp-recaptcha-required") == "true":
+                    raise CaptchaError
+                raise AuthError("sign-in rejected")
+            r.raise_for_status()
+            target = r.headers.get("Location", "")
+        query = parse_qs(urlsplit(target).query)
+        if not target.startswith(REDIRECT) or query.get("state") != [state] or "code" not in query:
+            raise ApiError("sign-in needs an extra step in a browser")
+        async with session.post(TOKEN_URL, timeout=TIMEOUT, data={
+                "grant_type": "authorization_code", "client_id": "appMobileNew", "code": query["code"][0],
+                "redirect_uri": REDIRECT, "code_verifier": verifier}) as r:
+            r.raise_for_status()
+            return (await r.json())["refresh_token"]
+    except (aiohttp.ClientError, TimeoutError, ValueError, KeyError) as e:
+        raise ApiError(f"sign-in: {type(e).__name__}") from None
 
 
 class Client:
