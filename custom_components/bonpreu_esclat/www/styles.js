@@ -21,6 +21,9 @@ td .add{width:36px;height:36px}
 .detail select{max-width:100%;font:inherit;margin-top:8px}
 details{border-top:1px solid var(--divider-color)}
 summary{padding:12px 0;cursor:pointer}
+.month>summary{font-weight:500}
+.month>details{margin-left:16px}
+.monthline{display:inline-flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px;width:calc(100% - 24px);vertical-align:top}
 table{width:100%;border-collapse:collapse;font-size:.9em}
 th,td{padding:6px 0 6px 12px;text-align:right;white-space:nowrap}
 th{font-weight:500;color:var(--secondary-text-color);border-bottom:1px solid var(--divider-color)}

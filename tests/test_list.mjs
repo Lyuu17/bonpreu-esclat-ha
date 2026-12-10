@@ -1,7 +1,7 @@
 // Run: node tests/test_list.mjs
 import assert from "node:assert";
 import { parseItem, readLine, rule, total, withQty } from "../custom_components/bonpreu_esclat/www/list.js";
-import { changeText, unify } from "../custom_components/bonpreu_esclat/www/receipts.js";
+import { byMonth, changeText, monthName, unify } from "../custom_components/bonpreu_esclat/www/receipts.js";
 
 assert.deepEqual(parseItem("2× Llet (1.25 €)"), { qty: 2, name: "Llet", price: 1.25, kg: false });
 assert.deepEqual(parseItem("Pomes (2.40 €/kg)"), { qty: 1, name: "Pomes", price: null, kg: true });
@@ -33,4 +33,7 @@ assert.equal(changeText({ what: "replaced", ordered, came: [{ name: "Coca", qty:
 assert.equal(changeText({ what: "missing", ordered, came: [] }), "Not delivered: 2 × Pa (1.00 €)");
 assert.equal(parseItem("99999999999× Llet").qty, 99);
 assert.equal(parseItem("0× Llet").qty, 1);
+assert.deepEqual(byMonth([{ when: "2026-12-09T11:38", total: 0.1 }, { when: "2026-12-02T10:00", total: 0.2 }, { when: "2026-11-29T12:03", total: 5 }])
+  .map((m) => [m.month, m.total, m.receipts.length]), [["2026-12", 0.3, 2], ["2026-11", 5, 1]]);
+assert.equal(monthName("2026-12"), "December 2026");
 console.log("list ok");

@@ -37,7 +37,10 @@ class BonpreuCard extends HTMLElement {
     try { this._products = await this._ws("products"); this._error = null; }
     catch (e) { this._error = e.message || "Bonpreu Esclat is not available"; }
     this._render();
-    try { this._receipts.replaceChildren(...receiptNodes(await this._ws("receipts"), this._products || [], (text, b) => this._add(text, b))); } catch (e) { /* the message above already says it */ }
+    try {
+      const list = await this._ws("receipts"), open = new Map([...this._receipts.querySelectorAll("details")].map((d) => [d.id, d.open]));
+      this._receipts.replaceChildren(...receiptNodes(list, this._products || [], (text, b) => this._add(text, b), open));
+    } catch (e) { /* the message above already says it */ }
   }
 
   _search() {
