@@ -44,7 +44,8 @@ async def run(hass, bonpreu, entry, call):
     entry.runtime_data.household._online._prices.clear()
     shop.broken = True
     eq((await call(type="list", names=[rice]))["items"], {}, "no prices while the shop is down")
-    eq([p["id"] for p in await call(type="catalog", query="arros rodo")], ["1"], "own search while the shop is down")
+    got = await call(type="catalog", query="arros rodo")
+    eq((got["live"], [p["id"] for p in got["items"]]), (False, ["1"]), "own search while the shop is down")
 
     # signing in again: shop down, forged answer, wrong person, then with a second PIN
     bonpreu.ask_pin = False

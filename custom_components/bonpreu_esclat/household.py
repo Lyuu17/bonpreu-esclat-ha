@@ -77,10 +77,10 @@ class Household:
             hits = [p for p in await (await self.async_online()).search(query) if p["id"] in self.catalog]
         except (ApiError, AuthError) as e:
             _LOGGER.warning("Bonpreu shop search not available: %s", e)
-            return await self.hass.async_add_executor_job(self.catalog.search, query)
+            return {"live": False, "items": await self.hass.async_add_executor_job(self.catalog.search, query)}
         # several sizes can share a name
-        return [{**self.catalog.get(p["id"]), "price": p["price"], "offers": p["offers"],
-                 "name": p["name"] if norm(p["size"]) in norm(p["name"]) else f"{p['name']} {p['size']}"} for p in hits]
+        return {"live": True, "items": [{**self.catalog.get(p["id"]), "price": p["price"], "offers": p["offers"],
+                 "name": p["name"] if norm(p["size"]) in norm(p["name"]) else f"{p['name']} {p['size']}"} for p in hits]}
 
     async def async_pick(self, name, product_id):
         """Remember exactly which product was added to the list under this name."""

@@ -44,12 +44,20 @@ class BonpreuCard extends HTMLElement {
     clearTimeout(this._timer);
     const q = this._query;
     this._catalog = [];
+    this._status = q.length < 3 ? "" : "searching";
     if (q.length < 3) return;
     this._timer = setTimeout(async () => {
       try {
         const hits = await this._ws("catalog", { query: q.slice(0, 100) });
-        if (q === this._query) { this._catalog = hits; this._render(); }
-      } catch (e) { /* past products and free text still work */ }
+        if (q !== this._query) return;
+        this._catalog = hits.items;
+        this._status = !hits.live ? "Bonpreu's search is not answering. These match by name only, without prices."
+          : hits.items.length ? "" : "Bonpreu found nothing for this.";
+      } catch (e) {
+        if (q !== this._query) return;
+        this._status = `Search failed: ${e.message || "Home Assistant did not answer"}`;
+      }
+      this._render();
     }, 300);
   }
 
@@ -90,6 +98,13 @@ class BonpreuCard extends HTMLElement {
     if (past.length) out.push(el("h3", { textContent: this._query ? "Bought before" : "Most bought" }), ...past.flatMap((p) => this._past(p)));
     const known = new Set((this._products || []).map((p) => plain(p.full_name)));
     const fresh = this._catalog.filter((p) => !known.has(plain(p.name)));
+    if (this._status) {
+      const busy = this._status === "searching";
+      const note = el("div", { className: "status", textContent: busy ? "Searching Bonpreu…" : this._status });
+      if (busy) note.prepend(el("span", { className: "spin" }));
+      note.setAttribute("role", "status");
+      out.push(note);
+    }
     if (fresh.length) {
       out.push(el("h3", { textContent: "At Bonpreu" }), ...fresh.map((p) => row({
         name: p.name, image: p.image, sub: el("div", { className: "sub", textContent: [p.price != null ? eur(p.price) : "Tap to see it in the shop", ...(p.offers || []).map((o) => o.text)].join(" · ") }),

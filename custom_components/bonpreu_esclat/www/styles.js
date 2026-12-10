@@ -40,4 +40,7 @@ th:first-child,td:first-child{padding-left:0;text-align:left;white-space:normal;
 .pick{padding:6px 0}
 .cta{display:block;width:100%;margin-top:12px;min-height:44px;border:0;border-radius:22px;background:var(--primary-color);color:var(--text-primary-color,#fff);font:inherit;font-weight:500;cursor:pointer}
 .cta:disabled{opacity:.5;cursor:default}
+.status{display:flex;align-items:center;gap:10px;padding:12px 0;color:var(--secondary-text-color)}
+.spin{width:18px;height:18px;flex:none;box-sizing:border-box;border:2px solid var(--divider-color);border-top-color:var(--primary-color);border-radius:50%;animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
 .msg{padding:12px 0;color:var(--secondary-text-color)}`;

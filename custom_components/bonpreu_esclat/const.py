@@ -1,5 +1,5 @@
 DOMAIN = "bonpreu_esclat"
-VERSION = "0.6.6"
+VERSION = "0.6.7"
 # Bump when ocr.py or parse.py changes: receipts that failed the sum check are read again.
 PARSER = 1
 
