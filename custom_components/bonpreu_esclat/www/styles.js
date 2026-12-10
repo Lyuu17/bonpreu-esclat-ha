@@ -4,8 +4,8 @@ ha-card{padding:16px}
 input.q{width:100%;box-sizing:border-box;padding:12px;font:inherit;color:var(--primary-text-color);background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:12px}
 h3{margin:16px 0 4px;font-size:.9em;font-weight:500;color:var(--secondary-text-color)}
 .row{display:flex;align-items:center;gap:12px;min-height:52px}
-.row img,.row .ph{width:40px;height:40px;border-radius:8px;object-fit:contain;background:#fff;flex:none}
-.row .ph{background:var(--secondary-background-color);color:var(--secondary-text-color);display:flex;align-items:center;justify-content:center}
+.row img,.prod img,.ph{width:40px;height:40px;border-radius:8px;object-fit:contain;background:#fff;flex:none}
+.ph{background:var(--secondary-background-color);color:var(--secondary-text-color);display:flex;align-items:center;justify-content:center}
 .main{flex:1;min-width:0;text-align:left;background:none;border:0;font:inherit;color:inherit;padding:6px 0}
 button.main{cursor:pointer}
 .main .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -19,8 +19,11 @@ button.main{cursor:pointer}
 .detail select{max-width:100%;font:inherit;margin-top:8px}
 details{border-top:1px solid var(--divider-color)}
 summary{padding:12px 0;cursor:pointer}
-.line{font-size:.9em;min-height:40px}
-.cost{white-space:pre;flex:none}
+table{width:100%;border-collapse:collapse;font-size:.9em}
+th,td{padding:6px 0 6px 12px;text-align:right;white-space:nowrap}
+th{font-weight:500;color:var(--secondary-text-color);border-bottom:1px solid var(--divider-color)}
+th:first-child,td:first-child{padding-left:0;text-align:left;white-space:normal;overflow-wrap:anywhere;width:100%}
+.prod{display:flex;gap:12px;align-items:center}
 .extras{border-top:2px solid var(--divider-color);margin:8px 0 16px;padding-top:8px}
 .extra{display:flex;justify-content:space-between;padding:4px 0;font-weight:500}
 .extra.sum{font-size:1.1em;font-weight:700}
