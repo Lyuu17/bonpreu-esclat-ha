@@ -1,0 +1,173 @@
+"""Bonpreu's online shop, through the server its supermarket app uses: prices, offers and the cart.
+
+How to talk to it was learned from https://github.com/aleixsb/bonpreu-ha (MIT).
+It can only put things in a cart. Nothing here can place or pay for an order.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import time
+from urllib.parse import quote, urlencode
+import uuid
+
+import aiohttp
+
+from . import const
+from .errors import ApiError, AuthError
+
+TIMEOUT = aiohttp.ClientTimeout(total=30)
+PRICE_AGE = 3600
+BATCH = 60
+
+
+def read_product(p):
+    return {"id": p["retailerProductId"], "name": p["description"], "price": float(p["price"]["each"]["amount"]),
+            "per": p["price"].get("per", ""), "available": bool(p.get("available", True)),
+            "offers": [{"id": o["promotionId"], "text": o["description"]} for o in p.get("promotions") or []]}
+
+
+def read_cart(data):
+    """{product id: quantity}. The same product may show up in several places of the answer: count it once."""
+    found = {}
+    if isinstance(data, dict):
+        product = data.get("product") if isinstance(data.get("product"), dict) else {}
+        pid, qty = data.get("retailerProductId") or product.get("retailerProductId"), data.get("quantity")
+        if pid and isinstance(qty, (int, float)) and qty > 0:
+            found[str(pid)] = qty
+    for child in data.values() if isinstance(data, dict) else data if isinstance(data, list) else ():
+        for pid, qty in read_cart(child).items():
+            found[pid] = max(qty, found.get(pid, 0))
+    return found
+
+
+def read_total(data):
+    """What Bonpreu would charge for the cart, with its offers, or None."""
+    if isinstance(data, dict):
+        price = data.get("itemPriceAfterPromos")
+        try:
+            return float(price["amount"] if isinstance(price, dict) else price)
+        except (KeyError, TypeError, ValueError):
+            pass
+    for child in data.values() if isinstance(data, dict) else data if isinstance(data, list) else ():
+        if (total := read_total(child)) is not None:
+            return total
+    return None
+
+
+class Online:
+    """Prices and offers need no account, only a registered device."""
+
+    def __init__(self, session, device, save_device):
+        self._session, self._device, self._save = session, device, save_device
+        self._lock = asyncio.Lock()
+        self._prices = {}
+
+    async def call(self, method, path, token="", **kw):
+        headers = {"Accept": "application/json,*/*", "x-api-key": const.SHOP_KEY, "BannerId": const.SHOP_BANNER,
+                   "Accept-Language": "ca-ES", "Ecom-Request-Source-Version": "home-assistant",
+                   "Authorization": f"token:{quote(token, safe='')}" if token else ""}
+        try:
+            async with self._session.request(method, const.SHOP_API + path, headers=headers, timeout=TIMEOUT, **kw) as r:
+                if r.status == 401:
+                    raise AuthError("unauthorized")
+                if r.status == 404:
+                    return None
+                r.raise_for_status()
+                return await r.json(content_type=None) if r.status != 201 else {}
+        except (aiohttp.ClientError, TimeoutError, ValueError) as e:
+            raise ApiError(f"shop: {getattr(e, 'status', '') or type(e).__name__}") from None
+
+    async def device(self, renew=False):
+        async with self._lock:
+            if renew or not self._device.get("token"):
+                self._device.setdefault("id", str(uuid.uuid4()))
+                path = f"v1/mobileDevice/{self._device['id']}"
+                if not (got := await self.call("GET", path)):
+                    await self.call("PUT", path, data={"deviceModel": "Home Assistant"})
+                    got = await self.call("GET", path)
+                if not (got or {}).get("token"):
+                    raise ApiError("shop: no device token")
+                self._device["token"] = got["token"]
+                await self._save()
+            return self._device["token"]
+
+    async def as_device(self, method, path, **kw):
+        try:
+            return await self.call(method, path, await self.device(), **kw)
+        except AuthError:
+            return await self.call(method, path, await self.device(renew=True), **kw)
+
+    async def prices(self, ids):
+        """{product id: today's price and offers}"""
+        now = time.monotonic()
+        old = [i for i in dict.fromkeys(ids) if now - self._prices.get(i, (-PRICE_AGE,))[0] >= PRICE_AGE]
+        for n in range(0, len(old), BATCH):
+            got = await self.as_device("PUT", "v1/products", json=old[n : n + BATCH])
+            try:
+                for p in map(read_product, got["items"]):
+                    self._prices[p["id"]] = (now, p)
+            except (KeyError, TypeError, ValueError) as e:
+                raise ApiError("shop: unexpected answer") from e
+        return {i: self._prices[i][1] for i in ids if i in self._prices}
+
+    # --- signing in (sign_in.py does the pages in between) ---
+    async def sign_in_url(self):
+        got = await self.as_device("GET", "v1/authorize/uris")
+        try:
+            return f"{got['authenticationUri']}&{urlencode({'redirect_uri': const.SHOP_REDIRECT})}", got["state"]
+        except (KeyError, TypeError) as e:
+            raise ApiError("shop: unexpected answer") from e
+
+    async def exchange(self, code):
+        """Refresh token for a sign-in code."""
+        got = await self.as_device("POST", "v1/authorize", json={
+            "authorizationCode": code, "redirectUri": const.SHOP_REDIRECT})
+        if not (got or {}).get("refreshToken"):
+            raise ApiError("shop: no token")
+        return got["refreshToken"]
+
+
+def state_matches(sent, received):
+    """The shop hands our state back wrapped: mobile_<base64 address>_<base64 state>_<uuid>."""
+    return received == sent or base64.b64encode(sent.encode()).decode().rstrip("=") in received
+
+
+class Cart:
+    """One person's cart."""
+
+    def __init__(self, online, refresh_token, save_token):
+        self._online, self._refresh, self._save, self._access = online, refresh_token, save_token, ""
+        self._lock = asyncio.Lock()
+
+    async def _renew(self):
+        got = await self._online.call("POST", "v1/authorize/refresh", await self._online.device(),
+                                      json={"refreshToken": self._refresh})
+        if not (got or {}).get("token"):
+            raise AuthError("shop sign-in expired")
+        self._access = got["token"]
+        if got.get("refreshToken") and got["refreshToken"] != self._refresh:
+            self._refresh = got["refreshToken"]
+            self._save(self._refresh)
+
+    async def _call(self, method, path, **kw):
+        if not self._access:
+            await self._renew()
+        try:
+            return await self._online.call(method, path, self._access, **kw)
+        except AuthError:
+            await self._renew()
+            return await self._online.call(method, path, self._access, **kw)
+
+    async def fill(self, wanted):
+        """Bring the cart up to `wanted` {product id: quantity}. Never takes anything out, and pressing twice adds nothing."""
+        async with self._lock:
+            have = read_cart(await self._call("GET", "v1/carts/active"))
+            missing = {i: n - int(have.get(i, 0)) for i, n in wanted.items() if n > have.get(i, 0)}
+            if missing:
+                await self._call("POST", "v2/carts/active", json=[
+                    {"retailerProductId": i, "delta": n} for i, n in missing.items()])
+            after = await self._call("GET", "v1/carts/active")
+            have = read_cart(after)
+            return {"added": sum(missing.values()), "missing": [i for i, n in wanted.items() if have.get(i, 0) < n],
+                    "total": read_total(after)}

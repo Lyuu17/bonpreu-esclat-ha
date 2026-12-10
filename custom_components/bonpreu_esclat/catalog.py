@@ -51,6 +51,13 @@ class Catalog:
         hits = {r[0]: r for r in self._rows if all(w in f"-{r[0]}" for w in words)}
         return (self._out(hits[min(hits, key=len)]), False) if 0 < len(hits) <= 6 else (None, False)
 
+    def exact(self, name):
+        i = bisect_left(self._keys, key := norm(name))
+        return self._out(self._rows[i]) if key and i < len(self._keys) and self._keys[i] == key else None
+
+    def __contains__(self, product_id):
+        return any(r[2] == product_id for r in self._rows)
+
     def search(self, query, limit=20):
         words = norm(query).split("-")
         if len("".join(words)) < 3:

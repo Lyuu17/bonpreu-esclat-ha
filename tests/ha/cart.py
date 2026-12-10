@@ -1,0 +1,70 @@
+"""The online shop: prices, offers, signing in and filling the cart."""
+from .helpers import LOADED, eq, person
+
+
+async def reconfigure(hass, entry, who="anna"):
+    flows = hass.config_entries.flow
+    r = await flows.async_init(entry.domain, context={"source": "reconfigure", "entry_id": entry.entry_id})
+    return r["flow_id"], await flows.async_configure(r["flow_id"], person(who))
+
+
+async def run(hass, bonpreu, entry, call):
+    shop, home = bonpreu.shop, entry.runtime_data.household
+    rice = "marca arròs rodó 1kg paquet"
+
+    # signed in when the account was added, right after the receipts
+    got = await call(type="list", names=[rice, "altra llet sencera", "MARCA Arros rodo 1kg", "no such thing"])
+    eq({n: (i["id"], i["price"], i["sure"]) for n, i in got["items"].items()},
+       {rice: ("1", 1.8, True), "altra llet sencera": ("2", 1.1, True), "MARCA Arros rodo 1kg": ("1", 1.8, True)}, "shop prices")
+    eq(got["items"][rice]["offers"], [{"id": "x", "text": "2a unitat 50% de descompte"}], "offers")
+    eq(got["carts"], [{"id": entry.entry_id, "name": "Anna"}], "whose cart")
+    eq((await call(type="catalog", query="arros rodo"))[0]["price"], 1.8, "price of a new product")
+
+    # filling the cart tops it up and never takes anything out
+    cart = {"type": "fill_cart", "cart": entry.entry_id}
+    shop.carts["anna"] = {"1": 1, "77": 4}
+    eq(await call(**cart, items={"1": 3, "2": 1}), {"added": 3, "missing": [], "total": 4.5}, "fill cart")
+    eq(shop.carts["anna"], {"1": 3, "77": 4, "2": 1}, "cart")
+    eq((await call(**cart, items={"1": 3, "2": 1}))["added"], 0, "pressing twice adds nothing")
+    eq(await call(**cart, items={"1": 2}), {"added": 0, "missing": [], "total": 4.5}, "never takes out")
+    shop.sold_out = True
+    eq((await call(**cart, items={"2": 5}))["missing"], ["2"], "says what did not get in")
+    shop.sold_out = False
+    for bad in ({"999": 1}, {"1": 1, "999": 1}, {"1": 0}, {"1": 100}, {"../x": 1}, {}):
+        await call(**cart, items=bad, fails=True)
+    await call(type="fill_cart", cart="someone else", items={"1": 1}, fails=True)
+
+    # access tokens expire, and the new sign-in token is saved
+    shop.access["anna"] = "expired"
+    await call(**cart, items={"1": 1})
+    eq(entry.data["shop_token"], shop.refresh["anna"], "rotated shop token saved")
+    shop.access["anna"], shop.refresh["anna"] = "expired", "revoked"
+    eq((await call(**cart, items={"1": 1}, fails=True))["code"], "signed_out", "shop sign-in expired")
+
+    # shop down: the list still works
+    entry.runtime_data.household._online._prices.clear()
+    shop.broken = True
+    eq((await call(type="list", names=[rice]))["items"], {}, "no prices while the shop is down")
+
+    # signing in again: shop down, forged answer, wrong person, then with a second PIN
+    bonpreu.ask_pin = False
+    old = entry.data["shop_token"]
+    eq((await reconfigure(hass, entry))[1]["reason"], "shop_failed", "shop down")
+    await hass.async_block_till_done()
+    shop.broken, shop.forged = False, True
+    eq((await reconfigure(hass, entry))[1]["reason"], "shop_failed", "forged shop answer refused")
+    await hass.async_block_till_done()
+    shop.forged = False
+    eq((entry.state, entry.data["shop_token"]), (LOADED, old), "receipts go on")
+    eq((await reconfigure(hass, entry, "biel"))[1]["reason"], "wrong_account", "someone else's login")
+    shop.ask_pin = True
+    flow, step = await reconfigure(hass, entry)
+    eq(step["step_id"], "pin", "PIN for the shop")
+    r = await hass.config_entries.flow.async_configure(flow, {"pin": "123456"})
+    eq(r["reason"], "reconfigure_successful", "signed in to the shop")
+    shop.ask_pin, bonpreu.ask_pin = False, True
+    await hass.async_block_till_done()
+    eq(entry.data["shop_token"], shop.refresh["anna"], "shop token saved")
+    shop.carts["anna"] = {}
+    eq((await call(**cart, items={"1": 2}))["added"], 2, "cart works again")
+    eq(set(entry.data), {"refresh_token", "shop_token"}, "only tokens are saved")

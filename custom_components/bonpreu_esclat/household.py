@@ -4,13 +4,16 @@ from __future__ import annotations
 import asyncio
 import logging
 
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+import aiohttp
+
+from homeassistant.helpers.aiohttp_client import async_create_clientsession, async_get_clientsession
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
-from .catalog import Catalog
+from .catalog import Catalog, norm
 from .const import DOMAIN
-from .errors import ApiError
+from .errors import ApiError, AuthError
+from .online import Online
 from .products import build
 from .shop import fetch_catalog
 
@@ -30,11 +33,12 @@ class Household:
         self.owner = None  # entry id of the account that carries the household's sensors
         self.products = []
         self.catalog = Catalog([])
-        self.saved = {"receipts": {}, "aliases": {}, "variable": []}
+        self.saved = {"receipts": {}, "aliases": {}, "variable": [], "device": {}}
         self._store = Store(hass, 1, DOMAIN)
         self._catalog_store = Store(hass, 1, f"{DOMAIN}.catalog")
         self._lock = asyncio.Lock()
         self._loaded = False
+        self._online = None
 
     async def async_load(self):
         async with self._lock:
@@ -44,6 +48,48 @@ class Household:
 
     async def async_save(self):
         await self._store.async_save(self.saved)
+
+    async def async_online(self):
+        await self.async_load()
+        if not self._online:
+            session = async_create_clientsession(self.hass, cookie_jar=aiohttp.DummyCookieJar())
+            self._online = Online(session, self.saved["device"], self.async_save)
+        return self._online
+
+    async def async_prices(self, ids):
+        """Today's shop prices and offers. Optional: nothing if the shop does not answer."""
+        try:
+            return await (await self.async_online()).prices(ids) if ids else {}
+        except (ApiError, AuthError) as e:
+            _LOGGER.warning("Bonpreu shop prices not available: %s", e)
+            return {}
+
+    async def async_search(self, query):
+        hits = await self.hass.async_add_executor_job(self.catalog.search, query)
+        prices = await self.async_prices([h["id"] for h in hits])
+        return [{**h, **{k: prices[h["id"]][k] for k in ("price", "offers") if h["id"] in prices}} for h in hits]
+
+    def _find(self, names):
+        """{name on the list: (catalog product id, sure)}"""
+        mine = {norm(n.removesuffix(" (kg)")): p for p in self.products if p["shop_id"]
+                for n in (p["name"], p["full_name"], p["shop_name"], *p["receipt_names"])}
+        out = {}
+        for name in names:
+            if hit := self.catalog.exact(name):
+                out[name] = hit["id"], True
+            elif p := mine.get(norm(name)):
+                out[name] = p["shop_id"], p["sure"]
+            else:
+                hit, sure = self.catalog.match(name)
+                if hit:
+                    out[name] = hit["id"], sure
+        return out
+
+    async def async_list(self, names):
+        """What the shop sells under these names."""
+        found = await self.hass.async_add_executor_job(self._find, names)
+        prices = await self.async_prices([i for i, _ in found.values()])
+        return {n: {**prices[i], "sure": sure} for n, (i, sure) in found.items() if i in prices}
 
     @property
     def accounts(self):

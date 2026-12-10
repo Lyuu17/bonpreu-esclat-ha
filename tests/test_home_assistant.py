@@ -32,7 +32,7 @@ async def main():
         # each step carries on from the one before
         entry = await sign_in.run(hass, shop)
         downloads = await receipts.run(hass, shop, entry)
-        await card.run(hass, entry)
+        await card.run(hass, shop, entry)
         await receipts.run_after_reload(hass, shop, entry, downloads)
         await failures.run(hass, shop, entry)
         await accounts.run(hass, shop, entry)

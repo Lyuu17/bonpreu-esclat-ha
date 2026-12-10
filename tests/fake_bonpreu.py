@@ -59,6 +59,7 @@ class FakeBonpreu:
         self.images = {i: draw(lines) for i, (lines, _, _) in RECEIPTS.items()}
         self.catalog_down = False
         self.forge = ""
+        self.shop = FakeShop(self)
 
     async def start(self):
         app = web.Application()
@@ -67,7 +68,7 @@ class FakeBonpreu:
             web.get("/realm/pin", self.pin_page), web.post("/realm/pin", self.pin_post),
             web.post("/realm/oidc/token", self.token), web.get("/api/loyalty/transactions", self.transactions),
             web.get("/api/loyalty/transactions/ticket/{store}/{day}/{pos}/{id}/{start}", self.ticket),
-            web.get("/sitemap.xml", self.sitemap)])
+            web.get("/sitemap.xml", self.sitemap), *self.shop.routes()])
         self._runner = web.AppRunner(app)
         await self._runner.setup()
         await web.TCPSite(self._runner, "localhost", PORT).start()
@@ -79,6 +80,7 @@ class FakeBonpreu:
         """Send the integration's requests here."""
         const.REALM, const.OIDC = f"{BASE}realm/", f"{BASE}realm/oidc"
         const.API, const.SITEMAP = f"{BASE}api", f"{BASE}sitemap.xml"
+        const.SHOP_API, const.SHOP_WEB = f"{BASE}shop/", f"{BASE}web/"
 
     # --- sign-in -------------------------------------------------------------
     def login_page(self):
@@ -99,7 +101,7 @@ class FakeBonpreu:
         assert "SESSION=a.b==" in r.headers["Cookie"] and r.query["b"] == "2"
         if d["password"] != self.password:
             return self.login_page()
-        self.user = d["username"].split("@")[0]
+        self.user, self.shop.login = d["username"].split("@")[0], d["username"].split("@")[0]
         raise web.HTTPFound("/realm/pin" if self.ask_pin else self.done())
 
     def done(self):
@@ -115,6 +117,9 @@ class FakeBonpreu:
         assert d["operation"] == "verify"
         if d["code"] != self.pin:
             return await self.pin_page(r)
+        if self.shop.pinning:
+            self.shop.pinning = False
+            raise web.HTTPFound(self.shop.handed_back())
         raise web.HTTPFound(self.done())
 
     async def token(self, r):
@@ -166,3 +171,105 @@ class FakeBonpreu:
         return web.Response(text="".join(
             f"<url><loc>https://shop/products/{slug}/{i}</loc><image:image><image:loc>https://shop/{i}.jpg</image:loc></image:image></url>"
             for i, slug in enumerate(("marca-arròs-rodó-1kg-paquet", "altra-llet-sencera"), 1)), content_type="text/xml")
+
+
+class FakeShop:
+    """The online shop: devices, prices without signing in, and one cart per person."""
+
+    PRODUCTS = {"1": ("MARCA Arròs rodó", "1.80", "2a unitat 50% de descompte"), "2": ("ALTRA Llet sencera", "1.10", None)}
+
+    def __init__(self, bonpreu):
+        self.bonpreu, self.login, self.state = bonpreu, None, "STATE-1234"
+        self.device, self.access, self.refresh, self.carts = None, {}, {}, {}
+        self.broken = self.forged = self.ask_pin = self.pinning = self.sold_out = False
+        self.count = 0
+
+    def routes(self):
+        return [web.get("/shop/v1/mobileDevice/{id}", self.get_device), web.put("/shop/v1/mobileDevice/{id}", self.put_device),
+                web.get("/shop/v1/authorize/uris", self.uris), web.post("/shop/v1/authorize", self.exchange),
+                web.post("/shop/v1/authorize/refresh", self.renew), web.put("/shop/v1/products", self.products),
+                web.get("/shop/v1/carts/active", self.cart), web.post("/shop/v2/carts/active", self.add),
+                web.get("/web/authorize", self.authorize), web.get("/web/sso-login", self.sso), web.get("/web/sso-login/auth", self.sso_auth)]
+
+    def token(self, r):
+        return r.headers["Authorization"].removeprefix("token:")
+
+    def is_device(self, r):
+        assert r.headers["x-api-key"] and r.headers["BannerId"] and "Mozilla" not in r.headers["User-Agent"]
+        return self.device and self.token(r) == "DEVICE"
+
+    async def get_device(self, r):
+        if self.device != r.match_info["id"]:
+            return web.json_response({"reason": "DEVICE_NOT_REGISTERED"}, status=404)
+        return web.json_response({"token": "DEVICE"})
+
+    async def put_device(self, r):
+        assert (await r.post())["deviceModel"] == "Home Assistant"
+        self.device = r.match_info["id"]
+        return web.Response(status=201, text='"made"')
+
+    async def uris(self, r):
+        if not self.is_device(r):
+            return web.Response(status=401)
+        return web.json_response({"authenticationUri": f"{BASE}web/authorize?client_id=mobile", "state": self.state})
+
+    async def authorize(self, r):
+        assert r.query["redirect_uri"] == "bonpreu-atm://login"
+        if self.broken:
+            return web.Response(status=500)
+        if self.ask_pin:
+            self.pinning = True
+            raise web.HTTPFound("/realm/pin")
+        raise web.HTTPFound(self.handed_back())
+
+    def handed_back(self):
+        return "/web/sso-login?code=a%2Bb"
+
+    async def sso(self, r):
+        return html("<p>one moment</p>")
+
+    async def sso_auth(self, r):
+        wrapped = base64.b64encode(("evil" if self.forged else self.state).encode()).decode().rstrip("=")
+        raise web.HTTPFound(f"bonpreu-atm://login?code=A+B&state=mobile_x_{wrapped}_uuid")
+
+    def tokens(self, user):
+        self.count += 1
+        self.access[user], self.refresh[user] = f"SA{self.count}", f"SR{self.count}"
+        return web.json_response({"token": self.access[user], "refreshToken": self.refresh[user]})
+
+    async def exchange(self, r):
+        assert self.is_device(r) and await r.json() == {"authorizationCode": "A+B", "redirectUri": "bonpreu-atm://login"}
+        return self.tokens(self.login)
+
+    async def renew(self, r):
+        assert self.is_device(r)
+        user = FakeBonpreu.who(self.refresh, (await r.json())["refreshToken"])
+        return self.tokens(user) if user else web.Response(status=401)
+
+    async def products(self, r):
+        if not self.is_device(r) or self.broken:
+            return web.Response(status=500)
+        return web.json_response({"items": [
+            {"retailerProductId": i, "description": self.PRODUCTS[i][0], "available": not self.sold_out,
+             "price": {"each": {"currency": "EUR", "amount": self.PRODUCTS[i][1]}, "per": ""},
+             "promotions": [{"promotionId": "x", "description": self.PRODUCTS[i][2]}] if self.PRODUCTS[i][2] else []}
+            for i in await r.json() if i in self.PRODUCTS]})
+
+    def basket(self, r):
+        user = FakeBonpreu.who(self.access, self.token(r))
+        return self.carts.setdefault(user, {}) if user else None
+
+    async def cart(self, r):
+        if (have := self.basket(r)) is None:
+            return web.Response(status=401)
+        return web.json_response({"items": [{"quantity": n, "product": {"retailerProductId": i}} for i, n in have.items()],
+                                  "groups": [{"retailerProductId": i, "quantity": n} for i, n in have.items()],
+                                  "totals": {"itemPriceAfterPromos": {"amount": "4.50"}}})
+
+    async def add(self, r):
+        if (have := self.basket(r)) is None:
+            return web.Response(status=401)
+        for x in await r.json():
+            if not self.sold_out:
+                have[x["retailerProductId"]] = have.get(x["retailerProductId"], 0) + x["delta"]
+        return web.json_response({})

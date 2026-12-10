@@ -30,6 +30,6 @@ async def run(hass, shop):
     await step(login)
     r = await step({"pin": " 123 456 "})
     eq(r["type"].value, "create_entry", "signed in with PIN")
-    eq((list(r["data"]), r["title"]), (["refresh_token"], "Anna"), "only the token is saved")
+    eq((list(r["data"]), r["title"]), (["refresh_token", "shop_token"], "Anna"), "only the tokens are saved")
     await hass.async_block_till_done()
     return r["result"]

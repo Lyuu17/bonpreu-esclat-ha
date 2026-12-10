@@ -7,12 +7,13 @@ from homeassistant.components import websocket_api
 from homeassistant.core import callback
 
 from .const import DOMAIN
+from .errors import ApiError, AuthError
 from .household import get_household
 
 
 @callback
 def async_register(hass):
-    for cmd in (ws_products, ws_receipts, ws_catalog, ws_merge, ws_variable):
+    for cmd in (ws_products, ws_receipts, ws_catalog, ws_list, ws_fill_cart, ws_merge, ws_variable):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -44,20 +45,36 @@ async def ws_receipts(hass, connection, msg):
 @websocket_api.async_response
 async def ws_catalog(hass, connection, msg):
     if home := _household(hass, connection, msg):
-        connection.send_result(msg["id"], await hass.async_add_executor_job(home.catalog.search, msg["query"]))
+        connection.send_result(msg["id"], await home.async_search(msg["query"]))
 
 
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/list", vol.Required("names"): vol.All([vol.All(str, vol.Length(max=200))], vol.Length(max=300))})
 @websocket_api.async_response
-async def ws_price(hass, connection, msg):
-    if not (c := _coordinator(hass, connection, msg)):
+async def ws_list(hass, connection, msg):
+    if home := _household(hass, connection, msg):
+        connection.send_result(msg["id"], {
+            "items": await home.async_list(msg["names"]),
+            "carts": [{"id": c.config_entry.entry_id, "name": c.config_entry.title} for c in home.accounts if c.cart]})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/fill_cart", vol.Required("cart"): str,
+     vol.Required("items"): vol.All({vol.Match(r"^\d{1,12}$"): vol.All(int, vol.Range(min=1, max=99))}, vol.Length(min=1, max=200))})
+@websocket_api.async_response
+async def ws_fill_cart(hass, connection, msg):
+    if not (home := _household(hass, connection, msg)):
         return
-    if not (p := home.catalog.get(msg["product"])):
-        connection.send_error(msg["id"], "not_found", "Unknown product")
+    c = next((c for c in home.accounts if c.config_entry.entry_id == msg["cart"] and c.cart), None)
+    if not c or not all(i in home.catalog for i in msg["items"]):
+        connection.send_error(msg["id"], "not_found", "Unknown cart or product")
         return
     try:
-        connection.send_result(msg["id"], await c.client.price(p["slug"], p["id"]))
+        connection.send_result(msg["id"], await c.cart.fill(msg["items"]))
+    except AuthError:
+        connection.send_error(msg["id"], "signed_out", "The shop sign-in expired. Reconfigure Bonpreu Esclat in Settings to sign in again")
     except ApiError as e:
-        connection.send_error(msg["id"], "failed", str(e))
+        connection.send_error(msg["id"], "failed", f"Could not finish, check your cart before trying again ({e})")
 
 
 @websocket_api.websocket_command(

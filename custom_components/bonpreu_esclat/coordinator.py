@@ -16,6 +16,7 @@ from .client import Client
 from .const import PARSER
 from .errors import ApiError, AuthError
 from .household import get_household
+from .online import Cart
 from .parse import parse
 
 _LOGGER = logging.getLogger(__name__)
@@ -33,10 +34,16 @@ class Coordinator(DataUpdateCoordinator):
         session = async_create_clientsession(hass, cookie_jar=aiohttp.DummyCookieJar())
         self.client = Client(session, entry.data["refresh_token"], self._save_token)
         self.household = get_household(hass)
+        self.cart = None
 
     def _save_token(self, token):
         self.hass.config_entries.async_update_entry(
             self.config_entry, data={**self.config_entry.data, "refresh_token": token})
+
+    async def async_setup_cart(self):
+        if token := self.config_entry.data.get("shop_token"):
+            self.cart = Cart(await self.household.async_online(), token, lambda t: self.hass.config_entries.async_update_entry(
+                self.config_entry, data={**self.config_entry.data, "shop_token": t}))
 
     async def _async_update_data(self):
         try:

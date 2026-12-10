@@ -27,6 +27,7 @@ def build(receipts: list, aliases: dict, variable: list, catalog=None) -> list[d
         p["change"] = round(p["price"] - h[-2]["price"], 2) if len(h) > 1 and not p["variable"] else 0
         found = [m for n in p["receipt_names"] if catalog and (m := catalog.match(n))[0]]
         hit, sure = max(found, key=lambda m: m[1], default=(None, False))
+        p["shop_id"], p["sure"] = hit["id"] if hit else "", sure
         p["shop_name"] = hit["name"] if hit else ""
         p["image"], p["full_name"] = hit["image"] if hit else "", hit["name"] if sure else p["name"]
     return sorted(products.values(), key=lambda p: (-p["bought"], p["name"]))

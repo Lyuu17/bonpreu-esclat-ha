@@ -1,6 +1,6 @@
 // Run: node tests/test_list.mjs
 import assert from "node:assert";
-import { parseItem, total, withQty } from "../custom_components/bonpreu_esclat/www/list.js";
+import { parseItem, readLine, rule, total, withQty } from "../custom_components/bonpreu_esclat/www/list.js";
 import { unify } from "../custom_components/bonpreu_esclat/www/receipts.js";
 
 assert.deepEqual(parseItem("2× Llet (1.25 €)"), { qty: 2, name: "Llet", price: 1.25, kg: false });
@@ -9,7 +9,21 @@ assert.deepEqual(parseItem("Pa (tallat)"), { qty: 1, name: "Pa (tallat)", price:
 assert.equal(withQty("2× Llet (1.25 €)", 3), "3× Llet (1.25 €)");
 assert.equal(withQty("2× Llet (1.25 €)", 1), "Llet (1.25 €)");
 const products = [{ name: "MARCA Arros", full_name: "Marca arròs rodó", price: 1.5 }];
-assert.deepEqual(total(["3× marca arros rodo (2.00 €)", "2× Llet (0.10 €)", "Pomes (2.40 €/kg)", "Sal"], products), { sum: 4.7, missing: 2 });
+const offer = (id, text) => [{ id, text }];
+const shop = {
+  Ous: { id: "1", price: 3, offers: offer("a", "2a unitat 50% de descompte") },
+  Vi: { id: "2", price: 6, offers: offer("b", "3x2 Combina'ls com vulguis") },
+  Cava: { id: "3", price: 4, offers: offer("b", "3x2 Combina'ls com vulguis") },
+  Suc: { id: "4", price: 3, offers: offer("c", "3 unitats a 7.99 EUR") },
+  Oli: { id: "5", price: 3.55, offers: offer("d", "Abans 4,19€") },
+};
+const sums = (...names) => total(names.map((n) => readLine(n, products, shop)));
+assert.deepEqual(sums("3× marca arros rodo (2.00 €)", "2× Llet (0.10 €)", "Pomes (2.40 €/kg)", "Sal"), { sum: 4.7, saved: 0, missing: 2, hints: {} });
+assert.deepEqual(sums("Ous (9.00 €)"), { sum: 3, saved: 0, missing: 0, hints: { 0: "2a unitat 50% de descompte · add 1 more" } });
+assert.deepEqual([sums("2× Ous").saved, sums("3× Ous").saved, sums("2× Ous", "2× Ous").saved], [1.5, 1.5, 3]);
+assert.deepEqual([sums("2× Vi", "Cava").saved, sums("Vi", "Cava").hints[1]], [4, "3x2 Combina'ls com vulguis · add 1 more"]);
+assert.deepEqual([sums("3× Suc").sum, sums("2× Suc").sum, sums("2× Oli").sum], [7.99, 6, 7.1]);
+for (const t of ["Abans 4,19€", "10% de descompte", "20% de bonificació targeta client", "Lot estalvi a 14,95 euros/lot. Clica aquí"]) assert.equal(rule(t), null);
 
 const milk = { name: "LLET", qty: 1, price: 1.1, amount: 1.1, per_kg: false };
 assert.deepEqual(unify([milk, { ...milk, qty: 2, amount: 2.2 }, { ...milk, price: 1, amount: 1 }]),

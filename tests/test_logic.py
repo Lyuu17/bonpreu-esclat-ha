@@ -37,7 +37,8 @@ assert build(receipts, {}, [], cat)[0]["full_name"] == "Marca arròs rodó 1kg p
 # every command the card calls exists in the integration
 root = pathlib.Path(__file__).resolve().parent.parent / "custom_components" / "bonpreu_esclat"
 card = (root / "www" / "bonpreu-esclat-card.js").read_text(encoding="utf-8")
-used = set(re.findall(r'_ws\("(\w+)"', card))
+used = set(re.findall(r'_ws\("(\w+)"', card)) | set(
+    re.findall(r'type: "bonpreu_esclat/(\w+)"', (root / "www" / "list-card.js").read_text(encoding="utf-8")))
 assert "`bonpreu_esclat/${type}`" in card and used
 assert used == set(re.findall(r'f"\{DOMAIN\}/(\w+)"', (root / "websocket.py").read_text(encoding="utf-8"))), used
 print("logic ok")

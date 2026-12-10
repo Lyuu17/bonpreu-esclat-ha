@@ -3,10 +3,11 @@ import re
 
 import aiohttp
 
+from . import cart
 from .helpers import DOMAIN, eq
 
 
-async def run(hass, entry):
+async def run(hass, shop, entry):
     state = lambda e: hass.states.get(e).state  # noqa: E731
     # the commands the card uses
     user = await hass.auth.async_create_user("t", group_ids=["system-admin"])
@@ -23,18 +24,19 @@ async def run(hass, entry):
             eq((await ws.receive_json())["type"], "auth_ok", "websocket")
             n = 0
 
-            async def call(**msg):
+            async def call(fails=False, **msg):
                 nonlocal n
                 n += 1
                 await ws.send_json({"id": n, **msg, "type": f"{DOMAIN}/{msg['type']}"})
                 r = await ws.receive_json()
-                assert r["success"], r
-                return r["result"]
+                assert r["success"] != fails, r
+                return r["error"] if fails else r["result"]
 
             eq(len(await call(type="products")), 3, "products command")
             got = [(r["who"], r["total"], len(r["items"])) for r in await call(type="receipts")]
             eq(got, [("Anna", 8.0, 1), ("Anna", 4.2, 2), ("Anna", 5.25, 2)], "receipts command")
             eq([p["id"] for p in await call(type="catalog", query="arros rodo")], ["1"], "catalog command")
+            await cart.run(hass, shop, entry, call)
             await call(type="variable", name="MARCA Arros rodo 1kg", on=True)
             eq(state("sensor.bonpreu_esclat_price_changes"), "0", "sold by weight")
             await call(type="merge", name="MARCA Llet sencera", into="MARCA Arros rodo 1kg")

@@ -28,6 +28,7 @@ async def async_setup(hass, config):
 async def async_setup_entry(hass, entry):
     c = entry.runtime_data = Coordinator(hass, entry)
     await c.household.async_load()
+    await c.async_setup_cart()
     await c.async_config_entry_first_refresh()
     c.household.owner = c.household.owner or entry.entry_id
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

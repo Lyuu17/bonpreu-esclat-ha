@@ -92,9 +92,9 @@ class BonpreuCard extends HTMLElement {
     const fresh = this._catalog.filter((p) => !known.has(plain(p.name)));
     if (fresh.length) {
       out.push(el("h3", { textContent: "New at Bonpreu" }), ...fresh.map((p) => row({
-        name: p.name, image: p.image, sub: el("div", { className: "sub", textContent: "Tap to see it in the shop" }),
+        name: p.name, image: p.image, sub: el("div", { className: "sub", textContent: [p.price != null ? eur(p.price) : "Tap to see it in the shop", ...(p.offers || []).map((o) => o.text)].join(" · ") }),
         onOpen: () => window.open(`https://www.compraonline.bonpreuesclat.cat/products/${encodeURIComponent(p.slug)}/${p.id}`, "_blank", "noopener"),
-        onAdd: (b) => this._add(p.name, b),
+        onAdd: (b) => this._add(p.price != null ? `${p.name} (${eur(p.price)})` : p.name, b),
       })));
     }
     this._out.replaceChildren(...out);

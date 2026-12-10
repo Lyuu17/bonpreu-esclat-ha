@@ -31,4 +31,8 @@ summary{padding:12px 0;cursor:pointer}
 .qty{min-width:20px;text-align:center}
 .total{display:flex;justify-content:space-between;border-top:1px solid var(--divider-color);margin-top:8px;padding-top:12px;font-size:1.2em;font-weight:500}
 .clear{background:none;border:0;color:var(--primary-color);font:inherit;padding:12px 0;cursor:pointer}
+.offer{font-size:.85em;color:var(--success-color)}
+.pick{padding:6px 0}
+.cta{display:block;width:100%;margin-top:12px;min-height:44px;border:0;border-radius:22px;background:var(--primary-color);color:var(--text-primary-color,#fff);font:inherit;font-weight:500;cursor:pointer}
+.cta:disabled{opacity:.5;cursor:default}
 .msg{padding:12px 0;color:var(--secondary-text-color)}`;
