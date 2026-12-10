@@ -2,6 +2,20 @@
 import { day, el, eur } from "./dom.js";
 import { picture } from "./row.js";
 
+// One line per product and price, however many times the receipt repeats it.
+export function unify(items) {
+  const lines = new Map();
+  for (const i of items) {
+    const key = JSON.stringify([i.name, i.price, i.per_kg]), old = lines.get(key);
+    if (!old) lines.set(key, { ...i });
+    else {
+      old.qty = Math.round((old.qty + i.qty) * 1000) / 1000;
+      old.amount = Math.round((old.amount + i.amount) * 100) / 100;
+    }
+  }
+  return [...lines.values()];
+}
+
 export function receiptNodes(list, products) {
   // what the shop calls it; plain receipt text when the product is not found
   const found = new Map(products.filter((p) => p.shop_name).flatMap((p) => p.receipt_names.map((n) => [n, p])));
@@ -17,6 +31,6 @@ export function receiptNodes(list, products) {
   return [...(list.length ? [el("h3", { textContent: "Receipts" })] : []), ...list.map((r) => el("details", {},
     el("summary", {}, `${day(r.when.slice(0, 10))} · ${people && r.who ? `${r.who} · ` : ""}${eur(r.total)}`),
     el("div", { className: "sub", textContent: r.ok ? r.store : `${r.store} · could not be read completely` }),
-    ...r.items.map(line), el("div", { className: "extras" }, ...extra("Delivery", r.service),
+    ...unify(r.items).map(line), el("div", { className: "extras" }, ...extra("Delivery", r.service),
       ...extra("Discount", r.discount, "down"), ...extra("Total", r.total, "sum"))))];
 }
