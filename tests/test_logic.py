@@ -65,4 +65,15 @@ assert pick("SAL", 1) == (None, False)
 m = {"ARROS": {"id": "2", "name": "Nom bonic", "sure": True}, "VI": {"id": ""}}
 got = {p["name"]: (p["full_name"], p["shop_id"]) for p in build([{**cafe[0], "items": [{"name": n, "per_kg": False, "price": 1} for n in ("ARROS", "VI")]}], {}, [], rows, {}, m)}
 assert got == {"ARROS": ("Nom bonic", "2"), "VI": ("VI", "")}, got
+# two names of one shop product are one product, but never mix €/kg with the price of one
+def line(when, name, price, per_kg=False):
+    return {"ok": True, "when": when, "store": "", "who": "", "items": [{"name": name, "per_kg": per_kg, "price": price}]}
+bought = [line("2026-01-01", "OUS M", 2), line("2026-01-02", "MARCA Ous", 3), line("2026-01-03", "OUS M", 9, True), line("2026-01-04", "Ous?", 4)]
+m = {"OUS M": {"id": "1", "name": "Ous", "sure": True}, "MARCA Ous": {"id": "1", "name": "Ous", "sure": True},
+     "OUS M (kg)": {"id": "1", "name": "Ous", "sure": True}, "Ous?": {"id": "1", "name": "Ous", "sure": False}}
+got = {p["name"]: p for p in build(bought, {}, ["MARCA Ous"], rows, {}, m)}
+assert {n: [h["price"] for h in p["history"]] for n, p in got.items()} == {"OUS M": [2, 3], "OUS M (kg)": [9], "Ous?": [4]}, got
+assert got["OUS M"]["receipt_names"] == ["OUS M", "MARCA Ous"] and got["OUS M"]["variable"] and not got["Ous?"]["variable"]
+assert "Ous?" not in {p["name"] for p in build(bought, {}, [], rows, {"ous": "1"}, m)}  # someone confirmed the guess
+assert all(isinstance(v, (str, int, float, bool, list, dict)) for v in got["OUS M"].values())  # can be sent to the card
 print("logic ok")

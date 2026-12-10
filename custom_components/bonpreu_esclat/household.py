@@ -183,7 +183,10 @@ class Household:
 
     async def async_variable(self, name, on):
         v = set(self.saved["variable"])
-        (v.add if on else v.discard)(name)
+        if on:
+            v.add(name)
+        else:  # whichever of its names it was ticked under
+            v -= {name, *(f"{n}{kg}" for p in self.products if p["name"] == name for n in p["receipt_names"] for kg in ("", " (kg)"))}
         self.saved["variable"] = sorted(v)
         await self.async_save()
         await self.async_rebuild()
