@@ -14,13 +14,13 @@ from .websocket import async_register
 
 PLATFORMS = ["sensor", "button"]
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-WWW = f"/{DOMAIN}"
+WWW = f"/{DOMAIN}/{VERSION}"  # new address per version, so browsers never mix old and new files
 
 
 async def async_setup(hass, config):
     await hass.http.async_register_static_paths(
         [StaticPathConfig(WWW, str(Path(__file__).parent / "www"), False)])
-    add_extra_js_url(hass, f"{WWW}/bonpreu-esclat-card.js?v={VERSION}")
+    add_extra_js_url(hass, f"{WWW}/bonpreu-esclat-card.js")
     async_register(hass)
     return True
 

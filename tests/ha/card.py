@@ -3,6 +3,8 @@ import re
 
 import aiohttp
 
+from custom_components.bonpreu_esclat.const import VERSION
+
 from . import cart
 from .helpers import DOMAIN, eq
 
@@ -13,10 +15,10 @@ async def run(hass, shop, entry):
     user = await hass.auth.async_create_user("t", group_ids=["system-admin"])
     key = hass.auth.async_create_access_token(await hass.auth.async_create_refresh_token(user, "http://localhost/"))
     async with aiohttp.ClientSession() as s:
-        async with s.get(f"http://localhost:8129/{DOMAIN}/bonpreu-esclat-card.js") as r:
+        async with s.get(f"http://localhost:8129/{DOMAIN}/{VERSION}/bonpreu-esclat-card.js") as r:
             eq(r.status, 200, "card file")
             for part in re.findall(r'(?:from|import) "\./([\w.-]+)"', await r.text()):
-                async with s.get(f"http://localhost:8129/{DOMAIN}/{part}") as piece:
+                async with s.get(f"http://localhost:8129/{DOMAIN}/{VERSION}/{part}") as piece:
                     eq(piece.status, 200, part)
         async with s.ws_connect("http://localhost:8129/api/websocket") as ws:
             await ws.receive_json()
