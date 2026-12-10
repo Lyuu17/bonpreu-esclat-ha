@@ -103,11 +103,10 @@ class Flow(ConfigFlow, domain=DOMAIN):
                         lambda t: data.update(refresh_token=t))
         await client.login()
         account, self._name = client.account()
-        await self.async_set_unique_id(account)
+        # adding an account again just signs it in again
+        self._entry = await self.async_set_unique_id(account)
         if self.source in (SOURCE_REAUTH, SOURCE_RECONFIGURE):
             self._abort_if_unique_id_mismatch(reason="wrong_account")
-        else:
-            self._abort_if_unique_id_configured()
         return await self._shop() if self._signin else self._done()
 
     async def _shop(self):
@@ -130,8 +129,8 @@ class Flow(ConfigFlow, domain=DOMAIN):
     def _done(self):
         if self.source == SOURCE_REAUTH:
             return self.async_update_reload_and_abort(self._get_reauth_entry(), data_updates=self._data)
-        if self.source == SOURCE_RECONFIGURE:
+        if self._entry:
             return self.async_update_reload_and_abort(
-                self._get_reconfigure_entry(), data_updates=self._data,
+                self._entry, data_updates=self._data,
                 reason="reconfigure_successful" if "shop_token" in self._data else "shop_failed")
         return self.async_create_entry(title=self._name, data=self._data)

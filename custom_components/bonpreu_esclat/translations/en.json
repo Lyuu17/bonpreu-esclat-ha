@@ -50,7 +50,6 @@
       "shop_failed": "Signed in for receipts, but Bonpreu's online shop did not let us in, so the cart button will not work. The log says why.",
       "use_browser": "Too many wrong tries, or Bonpreu wants a captcha. Check your login on their website, or start again and use a token.",
       "pin_failed": "Bonpreu did not accept the PIN or it expired. Start again to get a new one.",
-      "already_configured": "This Bonpreu account is already added",
       "wrong_account": "That is a different Bonpreu account. Sign in with the one that expired."
     }
   },

@@ -16,9 +16,11 @@ async def run(hass, shop, entry):
     months = lambda e: hass.states.get(e).attributes["months"]["2026-01"]  # noqa: E731
     eq(months("sensor.bonpreu_esclat_spent_this_month"), 19.2, "household total")
     eq(months("sensor.bonpreu_esclat_biel_spent_this_month"), 1.75, "one person's total")
-    eq((await (await menu(hass, "login"))(person("biel")))["reason"], "already_configured", "same account twice")
-    # (that sign-in replaced the pretend Bonpreu's token for Biel)
-    second.runtime_data.client._refresh = shop.refresh["biel"]
+    del (data := dict(second.data))["shop_token"]
+    hass.config_entries.async_update_entry(second, data=data)
+    eq((await (await menu(hass, "login"))(person("biel")))["reason"], "reconfigure_successful", "adding the same account again")
+    await hass.async_block_till_done()
+    eq((len(hass.config_entries.async_entries(DOMAIN)), second.data["shop_token"]), (2, shop.shop.refresh["biel"]), "connects its cart")
     await hass.services.async_call("button", "press", {"entity_id": "button.bonpreu_esclat_refresh"}, blocking=True)
     await asyncio.sleep(1)
     await hass.async_block_till_done()
