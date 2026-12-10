@@ -1,4 +1,5 @@
 """Run: python tests/test_logic.py (invented data, no Home Assistant needed)."""
+import json
 import pathlib
 import re
 import sys
@@ -76,4 +77,7 @@ assert {n: [h["price"] for h in p["history"]] for n, p in got.items()} == {"OUS 
 assert got["OUS M"]["receipt_names"] == ["OUS M", "MARCA Ous"] and got["OUS M"]["variable"] and not got["Ous?"]["variable"]
 assert "Ous?" not in {p["name"] for p in build(bought, {}, [], rows, {"ous": "1"}, m)}  # someone confirmed the guess
 assert all(isinstance(v, (str, int, float, bool, list, dict)) for v in got["OUS M"].values())  # can be sent to the card
+# the shipped list holds ids and names, nothing about who bought what
+known = json.loads((root / "products.json").read_text(encoding="utf-8"))
+assert known and all(set(p) == {"id", "name"} and p["id"].isdigit() and p["name"] for p in known.values())
 print("logic ok")

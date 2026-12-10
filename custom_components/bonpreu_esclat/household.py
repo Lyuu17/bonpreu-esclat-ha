@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
+from pathlib import Path
 
 import aiohttp
 
@@ -20,6 +22,7 @@ from .products import build
 from .shop import fetch_catalog
 
 _LOGGER = logging.getLogger(__name__)
+KNOWN = Path(__file__).parent / "products.json"  # receipt name: shop product
 CATALOG_AGE = 7 * 86400
 
 
@@ -40,6 +43,7 @@ class Household:
         self._catalog_store = Store(hass, 1, f"{DOMAIN}.catalog")
         self._lock = asyncio.Lock()
         self._loaded = False
+        self.known = {}
         self._online = None
 
     async def async_load(self):
@@ -53,6 +57,8 @@ class Household:
                 self.saved["aliases"] = {drop_label(k): drop_label(v) for k, v in self.saved["aliases"].items()
                                          if drop_label(k) != drop_label(v)}
                 self.saved["variable"] = sorted(set(map(drop_label, self.saved["variable"])))
+                self.known = {n: {**p, "sure": True} for n, p in json.loads(
+                    await self.hass.async_add_executor_job(KNOWN.read_text, "utf-8")).items()}
                 self._loaded = True
 
     async def async_save(self):
@@ -127,7 +133,7 @@ class Household:
     async def async_rebuild(self):
         self.products = await self.hass.async_add_executor_job(
             build, self.receipts, dict(self.saved["aliases"]), list(self.saved["variable"]), self.catalog,
-            dict(self.saved["picked"]), dict(self.saved["matches"]))
+            dict(self.saved["picked"]), self.matches)
         for c in self.accounts:
             c.async_update_listeners()
 
@@ -150,6 +156,11 @@ class Household:
             await self.async_match()
         except Exception:  # noqa: BLE001 - background task
             _LOGGER.exception("Bonpreu catalog failed")
+
+    @property
+    def matches(self):
+        """Receipt names we know the product of. The shipped list helps where this home's own prices leave doubt."""
+        return self.known | {n: m for n, m in self.saved["matches"].items() if m.get("sure") or n not in self.known}
 
     async def async_match(self):
         """Find out which shop product each receipt name is. Once sure, it stays."""

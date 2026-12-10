@@ -21,6 +21,11 @@ async def run(hass, bonpreu, entry, call):
 
     eq(home.saved["matches"]["MARCA Arros rodo 1kg"], {"id": "1", "name": "MARCA Arròs rodó 1kg paquet", "sure": True}, "matched by price")
 
+    # the shipped list settles guesses, never what this home is sure of
+    home.known = {"MARCA Arros rodo 1kg": {"id": "2", "name": "wrong", "sure": True}, "POMES (kg)": {"id": "2", "name": "Pomes", "sure": True}}
+    eq((home.matches["MARCA Arros rodo 1kg"]["id"], home.matches["POMES (kg)"]["id"]), ("1", "2"), "shipped list")
+    home.known = {}
+
     # filling the cart tops it up and never takes anything out
     cart = {"type": "fill_cart", "cart": entry.entry_id}
     shop.carts["anna"] = {"1": 1, "77": 4}

@@ -46,6 +46,10 @@ Home Assistant keeps the sign-in tokens, dates, stores, products, prices and tot
 - The same product can have different names online and in store. Use "Same product as…" on the card.
 - A receipt whose lines do not add up to its total is left out of the price history.
 
+## Product list
+
+`custom_components/bonpreu_esclat/products.json` says which shop product (id and name) a shortened receipt name is. Corrections and additions are welcome. Only ids and names go in it: no prices, dates or stores.
+
 ## Tests
 
 Every change runs the integration inside a real Home Assistant against a pretend Bonpreu (`tests/`). Once a week the same tests run against the newest Home Assistant, and another check looks at Bonpreu's public sign-in page and catalog to spot changes on their side.
