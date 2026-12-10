@@ -1,10 +1,16 @@
 // One product line: picture, name and an add button.
 import { el } from "./dom.js";
 
-export function row({ name, sub, image, onAdd, onOpen }) {
+export function picture(image) {
   const icon = () => el("div", { className: "ph" }, el("ha-icon", { icon: "mdi:basket-outline" }));
-  const pic = image ? el("img", { loading: "lazy", referrerPolicy: "no-referrer", alt: "", src: image }) : icon();
-  if (image) pic.onerror = () => pic.replaceWith(icon());
+  if (!image) return icon();
+  const pic = el("img", { loading: "lazy", referrerPolicy: "no-referrer", alt: "", src: image });
+  pic.onerror = () => pic.replaceWith(icon());
+  return pic;
+}
+
+export function row({ name, sub, image, onAdd, onOpen }) {
+  const pic = picture(image);
   const main = el(onOpen ? "button" : "div", { className: "main" }, el("div", { className: "n", textContent: name, title: name }), sub);
   if (onOpen) main.onclick = onOpen;
   const btn = el("button", { className: "add", textContent: "+" });

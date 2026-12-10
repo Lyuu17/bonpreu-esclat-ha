@@ -30,6 +30,8 @@ assert build(receipts, {}, ["MARCA Arros rodo 1kg"])[0]["change"] == 0
 assert "Fruita (kg)" in {p["name"] for p in build(receipts, {"POMES": "Fruita"}, [])}
 assert [h["id"] for h in cat.search("arros rodo")] == ["1"] and cat.search("a") == [] and cat.match("altra") == (None, False)
 assert cat.match("ARR+S RODO MARCA")[0]["id"] == "1" and not cat.match("ARR+S RODO MARCA")[1]
+assert {p["name"]: p["shop_name"] for p in build(receipts, {}, [], cat)}["POMES (kg)"] == ""
+assert build(receipts, {}, [], cat)[0]["shop_name"] == "Marca arròs rodó 1kg paquet"
 assert build(receipts, {}, [], cat)[0]["full_name"] == "Marca arròs rodó 1kg paquet"
 
 # every command the card calls exists in the integration

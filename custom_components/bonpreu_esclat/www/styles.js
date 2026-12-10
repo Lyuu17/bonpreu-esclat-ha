@@ -19,8 +19,8 @@ button.main{cursor:pointer}
 .detail select{max-width:100%;font:inherit;margin-top:8px}
 details{border-top:1px solid var(--divider-color)}
 summary{padding:12px 0;cursor:pointer}
-.line{display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:.9em}
-.line span:last-child{white-space:pre}
+.line{font-size:.9em;min-height:40px}
+.cost{white-space:pre;flex:none}
 details .line:last-child{padding-bottom:12px}
 .item{display:flex;gap:12px;align-items:center;cursor:pointer}
 .item input{width:22px;height:22px;flex:none}
