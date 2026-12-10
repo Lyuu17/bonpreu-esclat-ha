@@ -5,6 +5,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "custom_components" / "bonpreu_esclat"))
 from catalog import Catalog  # noqa: E402
+from matching import candidates, choose  # noqa: E402
 from parse import drop_label, parse  # noqa: E402
 from products import build  # noqa: E402
 
@@ -48,4 +49,20 @@ cafe = [{"ok": True, "when": "2026-01-01", "store": "", "who": "", "items": [{"n
 assert build(cafe, {}, [], till)[0]["full_name"] == "CAFÈ C+P"
 p = build(cafe, {}, [], till, {"caf-c-p": "6"})[0]
 assert (p["name"], p["full_name"], p["shop_id"], p["sure"]) == ("CAF+ C+P", "Cafè molt", "6", True)
+# the price paid tells products apart
+def sold(i, name, price, size="", unit=0):
+    return i, {"id": i, "name": name, "price": price, "size": size, "unit": unit}
+rows = Catalog([["marca-vi-negre", "1", ""], ["marca-vi-negre", "2", ""], ["marca-pizza-4-formatges", "3", ""], ["pebrot-verd", "4", ""]])
+sells = dict([sold("1", "MARCA Vi negre", 3.99, "3L"), sold("2", "MARCA Vi negre", 1.1, "1L"), sold("3", "MARCA Pizza 4 formatges", 2.89), sold("4", "Pebrot verd", .39, "0.2KG", 2.49)])
+def pick(name, price):
+    hit, sure = choose(name, price, candidates(name, rows), rows, sells)
+    return hit and hit["id"], sure
+assert pick("MARCA Vi neg", 1.1) == ("2", True)  # right size
+assert pick("MARCA Vi negre", 1.2) == ("2", False)  # price moved: only a guess
+assert pick("FORMATGE MARCA 4 F", 2.25) == (None, False)  # too far off
+assert pick("PEBROT VERD (kg)", 2.49) == ("4", True) and pick("PEBROT VERD", 9) == ("4", True)  # sold by weight
+assert pick("SAL", 1) == (None, False)
+m = {"ARROS": {"id": "2", "name": "Nom bonic", "sure": True}, "VI": {"id": ""}}
+got = {p["name"]: (p["full_name"], p["shop_id"]) for p in build([{**cafe[0], "items": [{"name": n, "per_kg": False, "price": 1} for n in ("ARROS", "VI")]}], {}, [], rows, {}, m)}
+assert got == {"ARROS": ("Nom bonic", "2"), "VI": ("VI", "")}, got
 print("logic ok")

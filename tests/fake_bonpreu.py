@@ -176,7 +176,7 @@ class FakeBonpreu:
 class FakeShop:
     """The online shop: devices, prices without signing in, and one cart per person."""
 
-    PRODUCTS = {"1": ("MARCA Arròs rodó", "1.80", "2a unitat 50% de descompte"), "2": ("ALTRA Llet sencera", "1.10", None)}
+    PRODUCTS = {"1": ("MARCA Arròs rodó 1kg paquet", "1.50", "2a unitat 50% de descompte"), "2": ("ALTRA Llet sencera", "1.10", None)}
 
     def __init__(self, bonpreu):
         self.bonpreu, self.login, self.state = bonpreu, None, "STATE-1234"

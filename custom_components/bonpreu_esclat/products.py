@@ -2,7 +2,18 @@
 from __future__ import annotations
 
 
-def build(receipts: list, aliases: dict, variable: list, catalog=None, picked=None) -> list[dict]:
+def _match(name, per_kg, catalog, picked, matches):
+    """(shop product, sure): what someone picked, else what matching.py found, else the closest name."""
+    found = matches.get(f"{name} (kg)" if per_kg else name)
+    if hit := catalog.get(picked.get(catalog.norm(name))):
+        return ({**hit, "name": found["name"]} if found and found["id"] == hit["id"] else hit), True
+    if found is None:
+        return catalog.match(name)
+    hit = catalog.get(found["id"])
+    return ({**hit, "name": found["name"]}, found["sure"]) if hit else (None, False)
+
+
+def build(receipts: list, aliases: dict, variable: list, catalog=None, picked=None, matches=None) -> list[dict]:
     """One entry per product, most bought first. `receipts` go oldest to newest."""
     products: dict[str, dict] = {}
     for r in receipts:
@@ -25,8 +36,7 @@ def build(receipts: list, aliases: dict, variable: list, catalog=None, picked=No
         p["price"], p["date"] = h[-1]["price"], h[-1]["date"]
         p["variable"] = p["name"] in variable
         p["change"] = round(p["price"] - h[-2]["price"], 2) if len(h) > 1 and not p["variable"] else 0
-        match = lambda n: (hit, True) if (hit := catalog.get((picked or {}).get(catalog.norm(n)))) else catalog.match(n)  # noqa: E731
-        found = [m for n in p["receipt_names"] if catalog and (m := match(n))[0]]
+        found = [m for n in p["receipt_names"] if catalog and (m := _match(n, p["name"].endswith(" (kg)"), catalog, picked or {}, matches or {}))[0]]
         p["label"] = catalog.accents(p["name"]) if catalog else p["name"]
         hit, sure = max(found, key=lambda m: m[1], default=(None, False))
         p["shop_id"], p["sure"] = hit["id"] if hit else "", sure

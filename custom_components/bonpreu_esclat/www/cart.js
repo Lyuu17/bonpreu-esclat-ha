@@ -1,4 +1,5 @@
 // The button under the list that fills the Bonpreu cart. It shows what it will add first, and never orders anything.
+import { appLink } from "./app.js";
 import { el, eur } from "./dom.js";
 
 const button = (text, className, onclick) => {
@@ -11,17 +12,17 @@ const button = (text, className, onclick) => {
 export function cartNodes(state, lines, carts, redraw, send) {
   const say = state.message ? [el("div", { className: "msg", textContent: state.message })] : [];
   if (!carts.length) {
-    return [button("Sign in to use your Bonpreu cart", "cta", () => window.open("/config/integrations/integration/bonpreu_esclat", "_top")),
+    return [el("div", { className: "ctas" }, button("Sign in to use your Bonpreu cart", "cta", () => window.open("/config/integrations/integration/bonpreu_esclat", "_top")), appLink()),
       el("div", { className: "sub", textContent: "On the page that opens, tap ⋮ next to your name, then Reconfigure." })];
   }
   const ready = lines.filter((l) => l.found && l.found.available), rest = lines.filter((l) => !l.found || !l.found.available);
   if (!state.cart) {
-    return [...say, ...carts.map((c) => {
+    return [...say, el("div", { className: "ctas" }, ...carts.map((c) => {
       const b = button(carts.length > 1 ? `Add all to ${c.name}'s cart` : "Add all to Bonpreu cart", "cta",
         () => { Object.assign(state, { cart: c.id, off: new Set(), message: "" }); redraw(); });
       b.disabled = !ready.length;
       return b;
-    })];
+    }), appLink())];
   }
   const items = {};
   for (const l of ready) if (!state.off.has(l.found.id)) items[l.found.id] = Math.min(99, (items[l.found.id] || 0) + l.qty);

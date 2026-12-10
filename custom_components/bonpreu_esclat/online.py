@@ -22,7 +22,8 @@ BATCH = 60
 
 
 def read_product(p):
-    return {"id": p["retailerProductId"], "name": p["description"], "price": float(p["price"]["each"]["amount"]),
+    return {"id": p["retailerProductId"], "name": " ".join(p["description"].split()), "price": float(p["price"]["each"]["amount"]),
+            "unit": float(p["price"].get("unit", {}).get("amount", {}).get("amount", 0)),
             "size": p.get("size") or "", "per": p["price"].get("per", ""), "available": bool(p.get("available", True)),
             "offers": [{"id": o["promotionId"], "text": o["description"]} for o in p.get("promotions") or []]}
 

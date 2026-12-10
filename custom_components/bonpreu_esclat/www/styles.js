@@ -39,6 +39,10 @@ th:first-child,td:first-child{padding-left:0;text-align:left;white-space:normal;
 .offer{font-size:.85em;color:var(--success-color)}
 .pick{padding:6px 0}
 .cta{display:block;width:100%;margin-top:12px;min-height:44px;border:0;border-radius:22px;background:var(--primary-color);color:var(--text-primary-color,#fff);font:inherit;font-weight:500;cursor:pointer}
+.ctas{display:flex;flex-wrap:wrap;gap:0 12px}
+.ctas .cta{flex:1 1 140px;width:auto;padding:0 16px}
+a.cta{text-align:center;display:flex;align-items:center;justify-content:center;text-decoration:none;box-sizing:border-box}
+.cta.plain{background:none;color:var(--primary-color);border:1px solid var(--primary-color)}
 .cta:disabled{opacity:.5;cursor:default}
 .status{display:flex;align-items:center;gap:10px;padding:12px 0;color:var(--secondary-text-color)}
 .spin{width:18px;height:18px;flex:none;box-sizing:border-box;border:2px solid var(--divider-color);border-top-color:var(--primary-color);border-radius:50%;animation:spin 1s linear infinite}

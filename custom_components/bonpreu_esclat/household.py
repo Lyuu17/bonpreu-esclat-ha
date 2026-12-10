@@ -13,6 +13,7 @@ from homeassistant.util import dt as dt_util
 from .catalog import Catalog, norm
 from .const import DOMAIN
 from .errors import ApiError, AuthError
+from . import matching
 from .online import Online
 from .parse import drop_label
 from .products import build
@@ -34,7 +35,7 @@ class Household:
         self.owner = None  # entry id of the account that carries the household's sensors
         self.products = []
         self.catalog = Catalog([])
-        self.saved = {"receipts": {}, "aliases": {}, "variable": [], "device": {}, "picked": {}}
+        self.saved = {"receipts": {}, "aliases": {}, "variable": [], "device": {}, "picked": {}, "matches": {}}
         self._store = Store(hass, 1, DOMAIN)
         self._catalog_store = Store(hass, 1, f"{DOMAIN}.catalog")
         self._lock = asyncio.Lock()
@@ -96,10 +97,10 @@ class Household:
         for name in names:
             if (picked := self.saved["picked"].get(norm(name))) in self.catalog:
                 out[name] = picked, True
-            elif hit := self.catalog.exact(name):
-                out[name] = hit["id"], True
             elif p := mine.get(norm(name)):
                 out[name] = p["shop_id"], p["sure"]
+            elif hit := self.catalog.exact(name):
+                out[name] = hit["id"], True
             else:
                 hit, sure = self.catalog.match(name)
                 if hit:
@@ -126,7 +127,7 @@ class Household:
     async def async_rebuild(self):
         self.products = await self.hass.async_add_executor_job(
             build, self.receipts, dict(self.saved["aliases"]), list(self.saved["variable"]), self.catalog,
-            dict(self.saved["picked"]))
+            dict(self.saved["picked"]), dict(self.saved["matches"]))
         for c in self.accounts:
             c.async_update_listeners()
 
@@ -146,8 +147,28 @@ class Household:
                 if cached:
                     self.catalog = await self.hass.async_add_executor_job(Catalog, cached["rows"])
             await self.async_rebuild()
+            await self.async_match()
         except Exception:  # noqa: BLE001 - background task
             _LOGGER.exception("Bonpreu catalog failed")
+
+    async def async_match(self):
+        """Find out which shop product each receipt name is. Once sure, it stays."""
+        matches = self.saved["matches"]
+        paid = {f"{n} (kg)" if p["name"].endswith(" (kg)") else n: p["price"] for p in self.products for n in p["receipt_names"]}
+        todo = {n: price for n, price in paid.items() if not matches.get(n, {}).get("sure")}
+
+        def look_up():
+            return {n: matching.candidates(n, self.catalog) for n in todo}
+
+        ids = await self.hass.async_add_executor_job(look_up)
+        shop = await self.async_prices([i for found in ids.values() for i in found])
+        if not shop:
+            return
+        for n, price in todo.items():
+            hit, sure = matching.choose(n, price, ids[n], self.catalog, shop)
+            matches[n] = {"id": hit["id"], "name": hit["name"], "sure": sure} if hit else {"id": ""}
+        await self.async_save()
+        await self.async_rebuild()
 
     async def async_merge(self, name, into):
         """Treat receipt name(s) of `name` as product `into`."""

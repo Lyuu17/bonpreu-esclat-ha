@@ -70,6 +70,10 @@ class Catalog:
     def get(self, product_id):
         return self._out(self._ids[product_id]) if product_id in self._ids else None
 
+    def having(self, starts):
+        """Ids of the products with a word starting with each of these."""
+        return [r[2] for r in self._rows if all(f"-{w}" in f"-{r[0]}" for w in starts)]
+
     def search(self, query, limit=20):
         words = norm(query).split("-")
         if len("".join(words)) < 3:

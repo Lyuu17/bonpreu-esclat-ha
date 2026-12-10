@@ -15,9 +15,11 @@ async def run(hass, bonpreu, entry, call):
     # signed in when the account was added, right after the receipts
     got = await call(type="list", names=[rice, "altra llet sencera", "MARCA Arros rodo 1kg", "no such thing"])
     eq({n: (i["id"], i["price"], i["sure"]) for n, i in got["items"].items()},
-       {rice: ("1", 1.8, True), "altra llet sencera": ("2", 1.1, True), "MARCA Arros rodo 1kg": ("1", 1.8, True)}, "shop prices")
+       {rice: ("1", 1.5, True), "altra llet sencera": ("2", 1.1, True), "MARCA Arros rodo 1kg": ("1", 1.5, True)}, "shop prices")
     eq(got["items"][rice]["offers"], [{"id": "x", "text": "2a unitat 50% de descompte"}], "offers")
     eq(got["carts"], [{"id": entry.entry_id, "name": "Anna"}], "whose cart")
+
+    eq(home.saved["matches"]["MARCA Arros rodo 1kg"], {"id": "1", "name": "MARCA Arròs rodó 1kg paquet", "sure": True}, "matched by price")
 
     # filling the cart tops it up and never takes anything out
     cart = {"type": "fill_cart", "cart": entry.entry_id}
