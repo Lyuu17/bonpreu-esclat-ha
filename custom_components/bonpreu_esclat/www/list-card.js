@@ -54,14 +54,14 @@ class BonpreuListCard extends HTMLElement {
     this._loadShop(true);
   }
 
-  // what the shop sells under each name, with today's price and offers
+  // what the shop sells under each item, with today's price and offers
   async _loadShop(force) {
-    const names = [...new Set(this._items.filter((i) => i.status !== "completed").map((i) => parseItem(i.summary).name.slice(0, 200)))].slice(0, 300);
-    const key = names.slice().sort().join("\n");
+    const items = Object.fromEntries(this._items.filter((i) => i.status !== "completed").slice(0, 300).map((i) => [i.uid, parseItem(i.summary).name.slice(0, 200)]));
+    const key = JSON.stringify(Object.entries(items).sort());
     if (key === this._key && !force) return;
     this._key = key;
     try {
-      const got = await this._hass.callWS({ type: "bonpreu_esclat/list", names });
+      const got = await this._hass.callWS({ type: "bonpreu_esclat/list", items });
       if (key !== this._key) return;
       this._shop = got.items; this._carts = got.carts;
     } catch (e) { this._key = null; /* last prices paid still work */ }
@@ -105,7 +105,7 @@ class BonpreuListCard extends HTMLElement {
 
   _render() {
     const todo = this._items.filter((i) => i.status !== "completed"), done = this._items.filter((i) => i.status === "completed");
-    const lines = todo.map((i) => readLine(i.summary, this._products, this._shop));
+    const lines = todo.map((i) => readLine(i.summary, this._products, this._shop[i.uid]));
     const { sum, saved, missing, hints } = total(lines);
     const out = todo.length ? [this._table(todo.map((i, n) => this._row(i, lines[n], hints[n])))] : [];
     if (this._error) out.unshift(el("div", { className: "msg", textContent: this._error }));
@@ -120,7 +120,7 @@ class BonpreuListCard extends HTMLElement {
     if (done.length) {
       const clear = el("button", { className: "clear", textContent: "Clear bought items" });
       clear.onclick = () => this._todo("remove_completed_items", {});
-      out.push(el("h3", { textContent: "Bought" }), this._table(done.map((i) => this._row(i, readLine(i.summary, this._products, this._shop)))), clear);
+      out.push(el("h3", { textContent: "Bought" }), this._table(done.map((i) => this._row(i, readLine(i.summary, this._products, this._shop[i.uid])))), clear);
     }
     this._out.replaceChildren(...out);
   }

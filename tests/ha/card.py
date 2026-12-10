@@ -39,7 +39,25 @@ async def run(hass, shop, entry):
             eq(got, [("Anna", 8.0, 1), ("Anna", 4.2, 2), ("Anna", 5.25, 2)], "receipts command")
             eq([(p["id"], p["name"], p["price"]) for p in (await call(type="catalog", query="leche"))["items"]], [("2", "ALTRA Llet sencera 1L", 1.1)], "catalog command")
             await call(type="pick", name="ALTRA Llet sencera 1L", product="2")
-            eq((await call(type="list", names=["altra llet sencera 1l"]))["items"]["altra llet sencera 1l"]["id"], "2", "remembers the picked product")
+            eq((await call(type="list", items={"u": "altra llet sencera 1l"}))["items"]["u"]["id"], "2", "remembers the picked product")
+            # an item keeps its product, whatever else has the same name
+            todo = "todo.shopping_list"
+            await hass.config_entries.flow.async_init("shopping_list", context={"source": "user"}, data={})
+            await hass.async_block_till_done()
+            for product in ("1", "2"):
+                await call(type="add", entity=todo, text="Same name (1.00 €)", name="Same name", product=product)
+            got = await hass.services.async_call("todo", "get_items", {"entity_id": todo}, blocking=True, return_response=True)
+            uids = [i["uid"] for i in got[todo]["items"]]
+            found = (await call(type="list", items={u: "Same name" for u in uids}))["items"]
+            eq([(found[u]["id"], found[u]["sure"]) for u in uids], [("1", True), ("2", True)], "same name, own product")
+            found = (await call(type="list", items={uids[0]: "Changed"}))["items"]
+            eq((found[uids[0]]["id"], found[uids[0]]["sure"]), ("1", False), "renamed: a guess")
+            await hass.services.async_call("todo", "remove_item", {"entity_id": todo, "item": uids}, blocking=True)
+            await call(type="add", entity=todo, text="New", name="New", product="1")
+            eq(len(entry.runtime_data.household.saved["items"][todo]), 1, "forgets removed items")
+            await call(type="add", entity=todo, text="x", name="x", product="999", fails=True)
+            await call(type="add", entity="light.x", text="x", name="x", product="1", fails=True)
+            await call(type="add", entity="todo.nothing", text="x", name="x", product="1", fails=True)
             await call(type="pick", name="x", product="999", fails=True)
             await cart.run(hass, shop, entry, call)
             await call(type="variable", name="MARCA Arros rodo 1kg", on=True)

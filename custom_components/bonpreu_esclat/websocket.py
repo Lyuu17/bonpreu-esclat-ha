@@ -5,6 +5,7 @@ import voluptuous as vol
 
 from homeassistant.components import websocket_api
 from homeassistant.core import callback
+from homeassistant.helpers import config_validation as cv
 
 from .const import DOMAIN
 from .errors import ApiError, AuthError
@@ -13,7 +14,7 @@ from .household import get_household
 
 @callback
 def async_register(hass):
-    for cmd in (ws_products, ws_receipts, ws_catalog, ws_list, ws_pick, ws_fill_cart, ws_merge, ws_variable):
+    for cmd in (ws_products, ws_receipts, ws_catalog, ws_list, ws_add, ws_pick, ws_fill_cart, ws_merge, ws_variable):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -49,13 +50,27 @@ async def ws_catalog(hass, connection, msg):
 
 
 @websocket_api.websocket_command(
-    {vol.Required("type"): f"{DOMAIN}/list", vol.Required("names"): vol.All([vol.All(str, vol.Length(max=200))], vol.Length(max=300))})
+    {vol.Required("type"): f"{DOMAIN}/list",
+     vol.Required("items"): vol.All({vol.All(str, vol.Length(max=200)): vol.All(str, vol.Length(max=200))}, vol.Length(max=300))})
 @websocket_api.async_response
 async def ws_list(hass, connection, msg):
     if home := _household(hass, connection, msg):
         connection.send_result(msg["id"], {
-            "items": await home.async_list(msg["names"]),
+            "items": await home.async_list(msg["items"]),
             "carts": [{"id": c.config_entry.entry_id, "name": c.config_entry.title} for c in home.accounts if c.cart]})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/add", vol.Required("entity"): cv.entity_domain("todo"), vol.Required("product"): str,
+     **{vol.Required(k): vol.All(str, vol.Length(min=1, max=250)) for k in ("text", "name")}})
+@websocket_api.async_response
+async def ws_add(hass, connection, msg):
+    if home := _household(hass, connection, msg):
+        if msg["product"] not in home.catalog:
+            connection.send_error(msg["id"], "not_found", "Unknown product")
+            return
+        await home.async_add(msg["entity"], msg["text"], msg["name"], msg["product"], connection.context(msg))
+        connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command(

@@ -3,6 +3,7 @@ import "./list-card.js";
 import { day, el, eur, plain } from "./dom.js";
 import { detail } from "./detail.js";
 import { receiptNodes } from "./receipts.js";
+import { parseItem } from "./list.js";
 import { row } from "./row.js";
 import { CSS } from "./styles.js";
 
@@ -39,7 +40,7 @@ class BonpreuCard extends HTMLElement {
     this._render();
     try {
       const list = await this._ws("receipts"), open = new Map([...this._receipts.querySelectorAll("details")].map((d) => [d.id, d.open]));
-      this._receipts.replaceChildren(...receiptNodes(list, this._products || [], (text, b) => this._add(text, b), open));
+      this._receipts.replaceChildren(...receiptNodes(list, this._products || [], (text, b, id) => this._add(text, b, id), open));
     } catch (e) { /* the message above already says it */ }
   }
 
@@ -64,10 +65,12 @@ class BonpreuCard extends HTMLElement {
     }, 300);
   }
 
-  async _add(text, btn) {
+  // with the shop's id of the product, if we are sure of it
+  async _add(text, btn, product) {
     btn.disabled = true;
     try {
-      await this._hass.callService("todo", "add_item", { item: text }, { entity_id: this._list });
+      if (product) await this._ws("add", { entity: this._list, text, name: parseItem(text).name, product });
+      else await this._hass.callService("todo", "add_item", { item: text }, { entity_id: this._list });
       btn.textContent = "✓"; btn.classList.add("done");
     } catch (e) { btn.textContent = "!"; btn.title = e.message || "Could not add"; }
     setTimeout(() => { btn.disabled = false; btn.textContent = "+"; btn.classList.remove("done"); }, 1500);
@@ -79,7 +82,7 @@ class BonpreuCard extends HTMLElement {
     if (p.change) sub.append(el("span", { className: p.change > 0 ? "up" : "down", textContent: ` ${p.change > 0 ? "▲" : "▼"} ${eur(Math.abs(p.change))}` }));
     const nodes = [row({
       name: p.full_name, sub, image: p.image, icon: p.icon,
-      onAdd: (b) => this._add(`${p.full_name.replace(/ \(kg\)$/, "")} (${eur(p.price)}${kg})`, b),
+      onAdd: (b) => this._add(`${p.full_name.replace(/ \(kg\)$/, "")} (${eur(p.price)}${kg})`, b, p.sure ? p.shop_id : ""),
       onOpen: () => { this._open = this._open === p.name ? null : p.name; this._render(); },
     })];
     if (this._open === p.name) nodes.push(detail(p, this._products, {
@@ -112,7 +115,7 @@ class BonpreuCard extends HTMLElement {
       out.push(el("h3", { textContent: "At Bonpreu" }), ...fresh.map((p) => row({
         name: p.name, image: p.image, sub: el("div", { className: "sub", textContent: [p.price != null ? eur(p.price) : "Tap to see it in the shop", ...(p.offers || []).map((o) => o.text)].join(" · ") }),
         onOpen: () => window.open(`https://www.compraonline.bonpreuesclat.cat/products/${encodeURIComponent(p.slug)}/${p.id}`, "_blank", "noopener"),
-        onAdd: (b) => this._ws("pick", { name: p.name, product: p.id }).catch(() => {}).then(() => this._add(p.price != null ? `${p.name} (${eur(p.price)})` : p.name, b)),
+        onAdd: (b) => this._ws("pick", { name: p.name, product: p.id }).catch(() => {}).then(() => this._add(p.price != null ? `${p.name} (${eur(p.price)})` : p.name, b, p.id)),
       })));
     }
     this._out.replaceChildren(...out);

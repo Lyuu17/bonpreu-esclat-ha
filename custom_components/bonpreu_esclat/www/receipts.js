@@ -50,7 +50,7 @@ export function receiptNodes(list, products, onAdd, open = new Map()) {
     const add = el("button", { className: "add", textContent: "+" });
     add.setAttribute("aria-label", `Add ${p?.shop_name || i.name}`);
     const title = p ? p.full_name.replace(/ \(kg\)$/, "") : i.name;
-    add.onclick = () => onAdd(`${title} (${eur(i.price)}${i.per_kg ? "/kg" : ""})`, add);
+    add.onclick = () => onAdd(`${title} (${eur(i.price)}${i.per_kg ? "/kg" : ""})`, add, p?.sure ? p.shop_id : "");
     return el("tr", {}, el("td", {}, name), cell(i.per_kg ? `${i.qty} kg` : i.qty), cell(eur(i.price) + (i.per_kg ? "/kg" : "")), cell(eur(i.amount)), el("td", {}, add));
   };
   const table = (items) => el("table", {}, el("thead", {}, el("tr", {}, ...["Product", "Qty", "Price", "Total", ""].map((t) => el("th", { textContent: t, scope: "col" })))),

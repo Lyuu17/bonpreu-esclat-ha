@@ -8,9 +8,9 @@ export function parseItem(summary) {
 
 export const withQty = (summary, qty) => (qty > 1 ? `${qty}× ` : "") + summary.trim().replace(/^\d+× /, "");
 
-// One line of the list. Price: today's in the shop, else the last one paid, else the one noted on the item.
-export function readLine(summary, products, shop) {
-  const item = parseItem(summary), name = plain(item.name), found = shop[item.name] || null;
+// One line of the list. `found`: what the shop sells under it. Price: today's in the shop, else the last one paid, else the one noted on the item.
+export function readLine(summary, products, found = null) {
+  const item = parseItem(summary), name = plain(item.name);
   const past = products.find((x) => plain(x.full_name) === name || plain(x.name) === name);
   return { ...item, found, price: found ? found.price : item.kg ? null : past ? past.price : item.price };
 }

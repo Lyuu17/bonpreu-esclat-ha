@@ -40,10 +40,11 @@ class Household:
         self.products = []
         self.updated = ""
         self.catalog = Catalog([])
-        self.saved = {"receipts": {}, "aliases": {}, "variable": [], "device": {}, "picked": {}, "matches": {}, "orders": {}}
+        self.saved = {"receipts": {}, "aliases": {}, "variable": [], "device": {}, "picked": {}, "matches": {}, "orders": {}, "items": {}}
         self._store = Store(hass, 1, DOMAIN)
         self._catalog_store = Store(hass, 1, f"{DOMAIN}.catalog")
         self._lock = asyncio.Lock()
+        self._adding = asyncio.Lock()
         self._loaded = False
         self.known = {}
         self._online = None
@@ -115,9 +116,33 @@ class Household:
                     out[name] = hit["id"], sure
         return out
 
-    async def async_list(self, names):
-        """What the shop sells under these names."""
-        found = await self.hass.async_add_executor_job(self._find, names)
+    async def async_add(self, entity, text, name, product_id, context):
+        """Put an item on a to-do list, and remember which product it is under the item's own id."""
+        async def items():
+            got = await self.hass.services.async_call("todo", "get_items", {"entity_id": entity}, blocking=True, return_response=True, context=context)
+            return {i["uid"]: i["summary"] for i in got[entity]["items"]}
+
+        async with self._adding:
+            before = await items()
+            await self.hass.services.async_call("todo", "add_item", {"entity_id": entity, "item": text}, blocking=True, context=context)
+            after = await items()
+            mine = {uid: p for uid, p in self.saved["items"].get(entity, {}).items() if uid in after}
+            new = [uid for uid, summary in after.items() if uid not in before and summary == text]
+            if len(new) == 1:
+                mine[new[0]] = {"id": product_id, "name": norm(name)}
+            self.saved["items"][entity] = mine
+            await self.async_save()
+        self._tell()
+
+    async def async_list(self, items):
+        """{item id: what the shop sells under that item}. `items`: {item id: name}."""
+        linked = {uid: p for mine in self.saved["items"].values() for uid, p in mine.items()
+                  if uid in items and p["id"] in self.catalog}
+        by_name = await self.hass.async_add_executor_job(self._find, {n for uid, n in items.items() if uid not in linked})
+        # an item whose text was changed may mean something else now
+        found = {uid: (linked[uid]["id"], linked[uid]["name"] == norm(n)) if uid in linked else by_name.get(n)
+                 for uid, n in items.items()}
+        found = {uid: hit for uid, hit in found.items() if hit}
         prices = await self.async_prices([i for i, _ in found.values()])
         return {n: {**prices[i], "sure": sure} for n, (i, sure) in found.items() if i in prices}
 
@@ -137,6 +162,10 @@ class Household:
         self.products = await self.hass.async_add_executor_job(
             build, self.receipts, dict(self.saved["aliases"]), list(self.saved["variable"]), self.catalog,
             dict(self.saved["picked"]), self.matches)
+        self._tell()
+
+    def _tell(self):
+        """Have the cards load again."""
         self.updated = dt_util.utcnow().isoformat()
         for c in self.accounts:
             c.async_update_listeners()

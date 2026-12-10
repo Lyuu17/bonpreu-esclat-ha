@@ -15,7 +15,7 @@ async def run(hass, bonpreu, entry, call):
     rice = "marca arròs rodó 1kg paquet"
 
     # signed in when the account was added, right after the receipts
-    got = await call(type="list", names=[rice, "altra llet sencera", "MARCA Arros rodo 1kg", "no such thing"])
+    got = await call(type="list", items={n: n for n in (rice, "altra llet sencera", "MARCA Arros rodo 1kg", "no such thing")})
     eq({n: (i["id"], i["price"], i["sure"]) for n, i in got["items"].items()},
        {rice: ("1", 1.5, True), "altra llet sencera": ("2", 1.1, True), "MARCA Arros rodo 1kg": ("1", 1.5, True)}, "shop prices")
     eq(got["items"][rice]["offers"], [{"id": "x", "text": "2a unitat 50% de descompte"}], "offers")
@@ -86,7 +86,7 @@ async def run(hass, bonpreu, entry, call):
     # shop down: the list still works
     entry.runtime_data.household._online._prices.clear()
     shop.broken = True
-    eq((await call(type="list", names=[rice]))["items"], {}, "no prices while the shop is down")
+    eq((await call(type="list", items={"u": rice}))["items"], {}, "no prices while the shop is down")
     got = await call(type="catalog", query="arros rodo")
     eq((got["live"], [p["id"] for p in got["items"]]), (False, ["1"]), "own search while the shop is down")
 
