@@ -13,6 +13,7 @@ button.main{cursor:pointer}
 .up{color:var(--error-color)}.down{color:var(--success-color)}
 .add{width:44px;height:44px;border-radius:50%;border:0;font-size:22px;cursor:pointer;background:var(--primary-color);color:var(--text-primary-color);flex:none}
 .add.done{background:var(--success-color)}
+td .add{width:36px;height:36px}
 .detail{padding:4px 0 12px 52px;font-size:.9em}
 .detail svg{width:100%;height:64px}
 .detail label{display:flex;gap:8px;align-items:center;margin-top:8px}
@@ -30,7 +31,8 @@ th:first-child,td:first-child{padding-left:0;text-align:left;white-space:normal;
 .item{display:flex;gap:12px;align-items:center;cursor:pointer}
 .item input{width:22px;height:22px;flex:none}
 .item.done{text-decoration:line-through;color:var(--secondary-text-color)}
-.step{width:40px;height:40px;border-radius:50%;border:1px solid var(--divider-color);background:none;color:inherit;font-size:20px;cursor:pointer;flex:none}
+.steps{display:flex;align-items:center;justify-content:flex-end}
+.step{width:36px;height:36px;border-radius:50%;border:1px solid var(--divider-color);background:none;color:inherit;font-size:20px;cursor:pointer;flex:none}
 .qty{min-width:20px;text-align:center}
 .total{display:flex;justify-content:space-between;border-top:1px solid var(--divider-color);margin-top:8px;padding-top:12px;font-size:1.2em;font-weight:500}
 .clear{background:none;border:0;color:var(--primary-color);font:inherit;padding:12px 0;cursor:pointer}

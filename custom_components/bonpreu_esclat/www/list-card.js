@@ -76,9 +76,8 @@ class BonpreuListCard extends HTMLElement {
     const done = item.status === "completed", price = it.price, offers = it.found?.offers || [];
     const check = el("input", { type: "checkbox", checked: done });
     check.onchange = () => this._todo("update_item", { item: item.uid, status: check.checked ? "completed" : "needs_action" });
-    const main = el("label", { className: `main item${done ? " done" : ""}` }, check, el("div", {},
+    const main = el("label", { className: `item${done ? " done" : ""}` }, check, el("div", {},
       el("div", { textContent: it.name }),
-      el("div", { className: "sub", textContent: price != null ? (it.qty > 1 ? `${it.qty} × ${eur(price)} = ${eur(price * it.qty)}` : eur(price)) : it.kg ? "priced by weight" : "no price yet" }),
       ...(done ? [] : hint ? [el("div", { className: "offer", textContent: hint })] : offers.map((o) => el("div", { className: "offer", textContent: o.text })))));
     const step = (sign, label, qty) => {
       const b = el("button", { className: "step", textContent: sign });
@@ -86,16 +85,23 @@ class BonpreuListCard extends HTMLElement {
       b.onclick = () => { b.disabled = true; this._setQty(item, qty); };
       return b;
     };
-    return el("div", { className: "row" }, main, ...(done ? [] : [
+    const cell = (...kids) => el("td", {}, ...kids);
+    return el("tr", {}, cell(main), cell(done ? String(it.qty) : el("div", { className: "steps" },
       step(it.qty > 1 ? "−" : "×", it.qty > 1 ? "One less" : "Remove", it.qty - 1),
-      el("span", { className: "qty", textContent: it.qty }), step("+", "One more", it.qty + 1)]));
+      el("span", { className: "qty", textContent: it.qty }), step("+", "One more", it.qty + 1))),
+    cell(price != null ? eur(price) : it.kg ? "by weight" : "–"), cell(price != null ? eur(price * it.qty) : "–"));
+  }
+
+  _table(rows) {
+    return el("table", {}, el("thead", {}, el("tr", {}, ...["Product", "Qty", "Price", "Total"].map((t) => el("th", { textContent: t, scope: "col" })))),
+      el("tbody", {}, ...rows));
   }
 
   _render() {
     const todo = this._items.filter((i) => i.status !== "completed"), done = this._items.filter((i) => i.status === "completed");
     const lines = todo.map((i) => readLine(i.summary, this._products, this._shop));
     const { sum, saved, missing, hints } = total(lines);
-    const out = todo.map((i, n) => this._row(i, lines[n], hints[n]));
+    const out = todo.length ? [this._table(todo.map((i, n) => this._row(i, lines[n], hints[n])))] : [];
     if (this._error) out.unshift(el("div", { className: "msg", textContent: this._error }));
     if (!todo.length) out.push(el("div", { className: "msg", textContent: "Nothing to buy" }));
     if (saved) out.push(el("div", { className: "extra down" }, el("span", { textContent: "Offers" }), el("span", { textContent: eur(-saved) })));
@@ -108,7 +114,7 @@ class BonpreuListCard extends HTMLElement {
     if (done.length) {
       const clear = el("button", { className: "clear", textContent: "Clear bought items" });
       clear.onclick = () => this._todo("remove_completed_items", {});
-      out.push(el("h3", { textContent: "Bought" }), ...done.map((i) => this._row(i, readLine(i.summary, this._products, this._shop))), clear);
+      out.push(el("h3", { textContent: "Bought" }), this._table(done.map((i) => this._row(i, readLine(i.summary, this._products, this._shop)))), clear);
     }
     this._out.replaceChildren(...out);
   }

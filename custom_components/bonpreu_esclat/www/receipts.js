@@ -16,17 +16,21 @@ export function unify(items) {
   return [...lines.values()];
 }
 
-export function receiptNodes(list, products) {
+export function receiptNodes(list, products, onAdd) {
   // what the shop calls it; plain receipt text when the product is not found
-  const found = new Map(products.filter((p) => p.shop_name).flatMap((p) => p.receipt_names.map((n) => [n, p])));
+  const found = new Map(products.flatMap((p) => p.receipt_names.map((n) => [n, p])));
   const cell = (text) => el("td", { textContent: text });
   const line = (i) => {
     const p = found.get(i.name);
-    const name = p ? el("div", { className: "prod" }, picture(p.image), el("div", {},
+    const name = p?.shop_name ? el("div", { className: "prod" }, picture(p.image), el("div", {},
       el("div", { textContent: p.shop_name }), el("div", { className: "sub", textContent: i.name }))) : el("div", { textContent: i.name });
-    return el("tr", {}, el("td", {}, name), cell(i.per_kg ? `${i.qty} kg` : i.qty), cell(eur(i.price) + (i.per_kg ? "/kg" : "")), cell(eur(i.amount)));
+    const add = el("button", { className: "add", textContent: "+" });
+    add.setAttribute("aria-label", `Add ${p?.shop_name || i.name}`);
+    const title = p && p.full_name !== p.name ? p.full_name : i.name;
+    add.onclick = () => onAdd(`${title} (${eur(i.price)}${i.per_kg ? "/kg" : ""})`, add);
+    return el("tr", {}, el("td", {}, name), cell(i.per_kg ? `${i.qty} kg` : i.qty), cell(eur(i.price) + (i.per_kg ? "/kg" : "")), cell(eur(i.amount)), el("td", {}, add));
   };
-  const table = (items) => el("table", {}, el("thead", {}, el("tr", {}, ...["Product", "Qty", "Price", "Total"].map((t) => el("th", { textContent: t, scope: "col" })))),
+  const table = (items) => el("table", {}, el("thead", {}, el("tr", {}, ...["Product", "Qty", "Price", "Total", ""].map((t) => el("th", { textContent: t, scope: "col" })))),
     el("tbody", {}, ...unify(items).map(line)));
   const extra = (name, n, style = "") => (n ? [el("div", { className: `extra ${style}` }, el("span", { textContent: name }), el("span", { textContent: eur(n) }))] : []);
   const people = new Set(list.map((r) => r.who)).size > 1;
