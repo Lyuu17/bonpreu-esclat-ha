@@ -34,7 +34,6 @@ class Catalog:
 
     def match(self, receipt_name):
         """(product, sure) for a shortened receipt name. When not sure, only its picture is good enough to use."""
-        receipt_name = receipt_name.replace("1Q ", "")  # a quality label the shop does not use
         key = norm(receipt_name)
         if len(key) < 8:
             return None, False

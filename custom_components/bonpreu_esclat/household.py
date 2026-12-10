@@ -14,6 +14,7 @@ from .catalog import Catalog, norm
 from .const import DOMAIN
 from .errors import ApiError, AuthError
 from .online import Online
+from .parse import drop_label
 from .products import build
 from .shop import fetch_catalog
 
@@ -44,6 +45,13 @@ class Household:
         async with self._lock:
             if not self._loaded:
                 self.saved.update(await self._store.async_load() or {})
+                # names saved before 0.6.3
+                for r in self.saved["receipts"].values():
+                    for i in r["items"]:
+                        i["name"] = drop_label(i["name"])
+                self.saved["aliases"] = {drop_label(k): drop_label(v) for k, v in self.saved["aliases"].items()
+                                         if drop_label(k) != drop_label(v)}
+                self.saved["variable"] = sorted(set(map(drop_label, self.saved["variable"])))
                 self._loaded = True
 
     async def async_save(self):

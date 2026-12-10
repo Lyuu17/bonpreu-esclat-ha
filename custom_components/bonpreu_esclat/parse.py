@@ -10,9 +10,14 @@ _TOTAL = re.compile(r"^TOTAL\s*:?\s+(\d+\.\d{1,2})$")
 _DISCOUNT = re.compile(r"^TOTAL DESCOMPTES:\s*(-?\d+\.\d{1,2})$")
 
 
+def drop_label(name: str) -> str:
+    """Receipts put "1Q" in front of some fresh food. The shop does not use it."""
+    return re.sub(r"\b1Q ", "", name)
+
+
 def clean_name(name: str) -> str:
     name = re.sub(r"\s+", " ", name.translate(str.maketrans("ÃË_", "ÇÓ/"))).strip(" /*-")
-    return re.sub(r"^(null|OFE) ", "", name)
+    return drop_label(re.sub(r"^(null|OFE) ", "", name))
 
 
 def parse(lines: list[str]) -> dict:

@@ -44,9 +44,14 @@ async def run(hass, shop, entry):
 
 async def run_after_reload(hass, shop, entry, before):
     home = entry.runtime_data.household
+    next(iter(home.saved["receipts"].values()))["items"][0]["name"] = "1Q MARCA Arros rodo 1kg"
+    home.saved["aliases"]["1Q Poma"], home.saved["variable"] = "Pera", ["1Q Pera"]
+    await home.async_save()
+    home._loaded = False
     # survives a reload, and nothing private is on disk
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     eq((len(home.products), len(shop.downloads)), (2, before), "reload keeps merges and receipts")
+    assert "1Q" not in str(home.saved) and home.saved["aliases"]["Poma"] == "Pera", "old names cleaned"
     saved = str(await Store(hass, 1, DOMAIN).async_load())
     assert "/9j/" not in saved and "good" not in saved and len(saved) < 5000, "only parsed receipts are saved"

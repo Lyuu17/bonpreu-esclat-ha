@@ -5,7 +5,7 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "custom_components" / "bonpreu_esclat"))
 from catalog import Catalog  # noqa: E402
-from parse import parse  # noqa: E402
+from parse import drop_label, parse  # noqa: E402
 from products import build  # noqa: E402
 
 online = parse(["MARCA Arros rodo 1kg    2.00", "MARCA Arros rodo 1kg    2.00", "Cost de Servei    3.00",
@@ -41,4 +41,5 @@ used = set(re.findall(r'_ws\("(\w+)"', card)) | set(
     re.findall(r'type: "bonpreu_esclat/(\w+)"', (root / "www" / "list-card.js").read_text(encoding="utf-8")))
 assert "`bonpreu_esclat/${type}`" in card and used
 assert used == set(re.findall(r'f"\{DOMAIN\}/(\w+)"', (root / "websocket.py").read_text(encoding="utf-8"))), used
+assert [drop_label(n) for n in ("1Q Pit", "MARCA 1Q Platan", "A1Q B", "11Q B")] == ["Pit", "MARCA Platan", "A1Q B", "11Q B"]
 print("logic ok")
