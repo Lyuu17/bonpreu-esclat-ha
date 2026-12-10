@@ -1,0 +1,5 @@
+__pycache__/
+.bonpreu_token
+*.jpg
+*.jpeg
+*.png

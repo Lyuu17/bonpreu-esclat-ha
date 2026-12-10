@@ -1,0 +1,14 @@
+{
+  "domain": "bonpreu_esclat",
+  "name": "Bonpreu Esclat",
+  "codeowners": ["@Lyuu17"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "websocket_api"],
+  "documentation": "https://github.com/Lyuu17/bonpreu-esclat-ha",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/Lyuu17/bonpreu-esclat-ha/issues",
+  "requirements": ["numpy", "Pillow"],
+  "single_config_entry": true,
+  "version": "0.1.0"
+}

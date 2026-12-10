@@ -1,0 +1,28 @@
+"""Run: python tests/test_logic.py (invented data, no Home Assistant needed)."""
+import pathlib
+import sys
+
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "custom_components" / "bonpreu_esclat"))
+from parse import parse  # noqa: E402
+from products import Catalog, build  # noqa: E402
+
+online = parse(["MARCA Arros rodo 1kg    2.00", "MARCA Arros rodo 1kg    2.00", "Cost de Servei    3.00",
+                "TOTAL DESCOMPTES: -1.00", "TOTAL:    6.00"])
+assert online["ok"] and online["discount"] == -1 and online["service"] == 3
+
+store = parse(["POMES", "0.500kg NET X 2.40/kg 1.20", "MARCA Arros rodo 1kg    3.00", "2 unitats x 1.50",
+               "DTE FIDEL    -0.20", "TOTAL    4.00"])
+assert store["ok"] and store["items"][0] == {"name": "POMES", "qty": 0.5, "price": 2.4, "amount": 1.2, "per_kg": True}
+assert not parse(["MARCA Arros    2.00", "TOTAL    3.00"])["ok"]
+
+receipts = {"a": {"when": "2026-01-01T10:00", "store": "A", **online}, "b": {"when": "2026-01-08T10:00", "store": "B", **store},
+            "bad": {"when": "2026-01-09T10:00", "store": "B", "ok": False, "items": [{"name": "X"}]}}
+cat = Catalog([["marca-arròs-rodó-1kg-paquet", "1", "img"], ["altra-llet", "2", ""]])
+out = {p["name"]: p for p in build(receipts, {}, [], cat)}
+rice = out["MARCA Arros rodo 1kg"]
+assert rice["bought"] == 2 and rice["price"] == 1.5 and rice["change"] == -0.5 and rice["image"] == "img"
+assert set(out) == {"MARCA Arros rodo 1kg", "POMES (kg)"}
+assert build(receipts, {}, ["MARCA Arros rodo 1kg"])[0]["change"] == 0
+assert "Fruita (kg)" in {p["name"] for p in build(receipts, {"POMES": "Fruita"}, [])}
+assert [h["id"] for h in cat.search("arros rodo")] == ["1"] and cat.search("a") == [] and cat.match("altra") is None
+print("ok")

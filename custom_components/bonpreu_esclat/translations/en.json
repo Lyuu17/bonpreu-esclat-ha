@@ -1,0 +1,18 @@
+{
+  "config": {
+    "step": {
+      "user": {"title": "Bonpreu sign-in", "description": "Run `python tools/bonpreu_login.py` on your PC and paste the refresh token it saves. Your password is never stored.", "data": {"refresh_token": "Refresh token"}},
+      "reauth_confirm": {"title": "Bonpreu sign-in expired", "description": "Run `python tools/bonpreu_login.py` on your PC again and paste the new refresh token.", "data": {"refresh_token": "Refresh token"}}
+    },
+    "error": {"invalid_auth": "Bonpreu rejected this token", "cannot_connect": "Could not reach Bonpreu"},
+    "abort": {"single_instance_allowed": "Already set up", "reauth_successful": "Signed in again"}
+  },
+  "entity": {
+    "sensor": {
+      "spent_month": {"name": "Spent this month"},
+      "last_receipt": {"name": "Last receipt"},
+      "price_changes": {"name": "Price changes"}
+    },
+    "button": {"refresh": {"name": "Refresh"}}
+  }
+}
