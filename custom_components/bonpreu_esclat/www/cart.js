@@ -11,7 +11,8 @@ const button = (text, className, onclick) => {
 export function cartNodes(state, lines, carts, redraw, send) {
   const say = state.message ? [el("div", { className: "msg", textContent: state.message })] : [];
   if (!carts.length) {
-    return [el("div", { className: "sub", textContent: "To fill your Bonpreu cart from here: Settings → Devices & services → Bonpreu Esclat → ⋮ → Reconfigure." })];
+    return [button("Sign in to use your Bonpreu cart", "cta", () => window.open("/config/integrations/integration/bonpreu_esclat", "_top")),
+      el("div", { className: "sub", textContent: "On the page that opens, tap ⋮ next to your name, then Reconfigure." })];
   }
   const ready = lines.filter((l) => l.found && l.found.available), rest = lines.filter((l) => !l.found || !l.found.available);
   if (!state.cart) {

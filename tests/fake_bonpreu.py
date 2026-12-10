@@ -187,7 +187,7 @@ class FakeShop:
     def routes(self):
         return [web.get("/shop/v1/mobileDevice/{id}", self.get_device), web.put("/shop/v1/mobileDevice/{id}", self.put_device),
                 web.get("/shop/v1/authorize/uris", self.uris), web.post("/shop/v1/authorize", self.exchange),
-                web.post("/shop/v1/authorize/refresh", self.renew), web.put("/shop/v1/products", self.products),
+                web.post("/shop/v1/authorize/refresh", self.renew), web.put("/shop/v1/products", self.products), web.get("/shop/v4/products/search", self.search),
                 web.get("/shop/v1/carts/active", self.cart), web.post("/shop/v2/carts/active", self.add),
                 web.get("/web/authorize", self.authorize), web.get("/web/sso-login", self.sso), web.get("/web/sso-login/auth", self.sso_auth)]
 
@@ -245,6 +245,14 @@ class FakeShop:
         assert self.is_device(r)
         user = FakeBonpreu.who(self.refresh, (await r.json())["refreshToken"])
         return self.tokens(user) if user else web.Response(status=401)
+
+    async def search(self, r):
+        if not self.is_device(r) or self.broken:
+            return web.Response(status=500)
+        each = lambda i, size: {"productId": "x", "product": {  # noqa: E731
+            "retailerProductId": i, "description": "ALTRA Llet sencera", "size": size, "price": {"each": {"amount": "1.10"}}}}
+        return web.json_response({"productGroups": [{"type": "featured", "products": [each("1", "ad")]},
+            {"type": "cluster", "products": [each("2", "1L"), each("2", "1L"), each("999", "not in the catalog")]}]})
 
     async def products(self, r):
         if not self.is_device(r) or self.broken:

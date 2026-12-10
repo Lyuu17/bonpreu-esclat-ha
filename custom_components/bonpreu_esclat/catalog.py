@@ -26,6 +26,7 @@ class Catalog:
     def __init__(self, rows):
         self._rows = sorted((norm(slug), slug, pid, img) for slug, pid, img in rows)
         self._keys = [r[0] for r in self._rows]
+        self._ids = {r[2]: r for r in self._rows}
 
     @staticmethod
     def _out(row):
@@ -55,7 +56,10 @@ class Catalog:
         return self._out(self._rows[i]) if key and i < len(self._keys) and self._keys[i] == key else None
 
     def __contains__(self, product_id):
-        return any(r[2] == product_id for r in self._rows)
+        return product_id in self._ids
+
+    def get(self, product_id):
+        return self._out(self._ids[product_id]) if product_id in self._ids else None
 
     def search(self, query, limit=20):
         words = norm(query).split("-")

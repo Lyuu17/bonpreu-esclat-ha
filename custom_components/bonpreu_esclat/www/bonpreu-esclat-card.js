@@ -83,7 +83,7 @@ class BonpreuCard extends HTMLElement {
     if (this._error) out.push(el("div", { className: "msg", textContent: this._error }));
     else if (!this._products) out.push(el("div", { className: "msg", textContent: "Loading…" }));
     const words = plain(this._query).split(/\s+/).filter(Boolean);
-    const past = (this._products || []).filter((p) => words.every((w) => plain(`${p.full_name} ${p.name}`).includes(w))).slice(0, 15);
+    const past = (this._products || []).filter((p) => words.every((w) => plain(`${p.full_name} ${p.name}`).includes(w))).slice(0, this._query ? 5 : 15);
     if (this._query) {
       out.push(row({ name: `Add “${this._query}”`, onAdd: (b) => this._add(this._query, b) }));
     }
@@ -91,10 +91,10 @@ class BonpreuCard extends HTMLElement {
     const known = new Set((this._products || []).map((p) => plain(p.full_name)));
     const fresh = this._catalog.filter((p) => !known.has(plain(p.name)));
     if (fresh.length) {
-      out.push(el("h3", { textContent: "New at Bonpreu" }), ...fresh.map((p) => row({
+      out.push(el("h3", { textContent: "At Bonpreu" }), ...fresh.map((p) => row({
         name: p.name, image: p.image, sub: el("div", { className: "sub", textContent: [p.price != null ? eur(p.price) : "Tap to see it in the shop", ...(p.offers || []).map((o) => o.text)].join(" · ") }),
         onOpen: () => window.open(`https://www.compraonline.bonpreuesclat.cat/products/${encodeURIComponent(p.slug)}/${p.id}`, "_blank", "noopener"),
-        onAdd: (b) => this._add(p.price != null ? `${p.name} (${eur(p.price)})` : p.name, b),
+        onAdd: (b) => this._ws("pick", { name: p.name, product: p.id }).catch(() => {}).then(() => this._add(p.price != null ? `${p.name} (${eur(p.price)})` : p.name, b)),
       })));
     }
     this._out.replaceChildren(...out);

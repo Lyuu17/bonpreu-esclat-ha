@@ -18,7 +18,6 @@ async def run(hass, bonpreu, entry, call):
        {rice: ("1", 1.8, True), "altra llet sencera": ("2", 1.1, True), "MARCA Arros rodo 1kg": ("1", 1.8, True)}, "shop prices")
     eq(got["items"][rice]["offers"], [{"id": "x", "text": "2a unitat 50% de descompte"}], "offers")
     eq(got["carts"], [{"id": entry.entry_id, "name": "Anna"}], "whose cart")
-    eq((await call(type="catalog", query="arros rodo"))[0]["price"], 1.8, "price of a new product")
 
     # filling the cart tops it up and never takes anything out
     cart = {"type": "fill_cart", "cart": entry.entry_id}
@@ -45,6 +44,7 @@ async def run(hass, bonpreu, entry, call):
     entry.runtime_data.household._online._prices.clear()
     shop.broken = True
     eq((await call(type="list", names=[rice]))["items"], {}, "no prices while the shop is down")
+    eq([p["id"] for p in await call(type="catalog", query="arros rodo")], ["1"], "own search while the shop is down")
 
     # signing in again: shop down, forged answer, wrong person, then with a second PIN
     bonpreu.ask_pin = False

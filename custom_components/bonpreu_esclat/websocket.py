@@ -13,7 +13,7 @@ from .household import get_household
 
 @callback
 def async_register(hass):
-    for cmd in (ws_products, ws_receipts, ws_catalog, ws_list, ws_fill_cart, ws_merge, ws_variable):
+    for cmd in (ws_products, ws_receipts, ws_catalog, ws_list, ws_pick, ws_fill_cart, ws_merge, ws_variable):
         websocket_api.async_register_command(hass, cmd)
 
 
@@ -56,6 +56,18 @@ async def ws_list(hass, connection, msg):
         connection.send_result(msg["id"], {
             "items": await home.async_list(msg["names"]),
             "carts": [{"id": c.config_entry.entry_id, "name": c.config_entry.title} for c in home.accounts if c.cart]})
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): f"{DOMAIN}/pick", vol.Required("name"): vol.All(str, vol.Length(min=1, max=200)), vol.Required("product"): str})
+@websocket_api.async_response
+async def ws_pick(hass, connection, msg):
+    if home := _household(hass, connection, msg):
+        if msg["product"] not in home.catalog:
+            connection.send_error(msg["id"], "not_found", "Unknown product")
+            return
+        await home.async_pick(msg["name"], msg["product"])
+        connection.send_result(msg["id"])
 
 
 @websocket_api.websocket_command(

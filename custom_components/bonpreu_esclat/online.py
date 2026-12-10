@@ -23,7 +23,7 @@ BATCH = 60
 
 def read_product(p):
     return {"id": p["retailerProductId"], "name": p["description"], "price": float(p["price"]["each"]["amount"]),
-            "per": p["price"].get("per", ""), "available": bool(p.get("available", True)),
+            "size": p.get("size") or "", "per": p["price"].get("per", ""), "available": bool(p.get("available", True)),
             "offers": [{"id": o["promotionId"], "text": o["description"]} for o in p.get("promotions") or []]}
 
 
@@ -110,6 +110,17 @@ class Online:
             except (KeyError, TypeError, ValueError) as e:
                 raise ApiError("shop: unexpected answer") from e
         return {i: self._prices[i][1] for i in ids if i in self._prices}
+
+    async def search(self, query):
+        """What the shop's own search finds, best first, without its advertisements."""
+        got = await self.as_device("GET", "v4/products/search", params={
+            "q": query, "screenSize": "S", "maxProductsToDecorate": 30, "maxPageSize": 30, "includeAdditionalPageInfo": "false"})
+        try:
+            found = [read_product(p["product"]) for g in got["productGroups"] if g.get("type") != "featured"
+                     for p in g["products"] if p.get("product")]
+        except (KeyError, TypeError, ValueError) as e:
+            raise ApiError("shop: unexpected answer") from e
+        return list({p["id"]: p for p in found}.values())
 
     # --- signing in (sign_in.py does the pages in between) ---
     async def sign_in_url(self):

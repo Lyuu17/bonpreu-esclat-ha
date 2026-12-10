@@ -34,7 +34,7 @@ class Household:
         self.owner = None  # entry id of the account that carries the household's sensors
         self.products = []
         self.catalog = Catalog([])
-        self.saved = {"receipts": {}, "aliases": {}, "variable": [], "device": {}}
+        self.saved = {"receipts": {}, "aliases": {}, "variable": [], "device": {}, "picked": {}}
         self._store = Store(hass, 1, DOMAIN)
         self._catalog_store = Store(hass, 1, f"{DOMAIN}.catalog")
         self._lock = asyncio.Lock()
@@ -73,9 +73,19 @@ class Household:
             return {}
 
     async def async_search(self, query):
-        hits = await self.hass.async_add_executor_job(self.catalog.search, query)
-        prices = await self.async_prices([h["id"] for h in hits])
-        return [{**h, **{k: prices[h["id"]][k] for k in ("price", "offers") if h["id"] in prices}} for h in hits]
+        try:
+            hits = [p for p in await (await self.async_online()).search(query) if p["id"] in self.catalog]
+        except (ApiError, AuthError) as e:
+            _LOGGER.warning("Bonpreu shop search not available: %s", e)
+            return await self.hass.async_add_executor_job(self.catalog.search, query)
+        # several sizes can share a name
+        return [{**self.catalog.get(p["id"]), "price": p["price"], "offers": p["offers"],
+                 "name": p["name"] if norm(p["size"]) in norm(p["name"]) else f"{p['name']} {p['size']}"} for p in hits]
+
+    async def async_pick(self, name, product_id):
+        """Remember exactly which product was added to the list under this name."""
+        self.saved["picked"][norm(name)] = product_id
+        await self.async_save()
 
     def _find(self, names):
         """{name on the list: (catalog product id, sure)}"""
@@ -83,7 +93,9 @@ class Household:
                 for n in (p["name"], p["full_name"], p["shop_name"], *p["receipt_names"])}
         out = {}
         for name in names:
-            if hit := self.catalog.exact(name):
+            if (picked := self.saved["picked"].get(norm(name))) in self.catalog:
+                out[name] = picked, True
+            elif hit := self.catalog.exact(name):
                 out[name] = hit["id"], True
             elif p := mine.get(norm(name)):
                 out[name] = p["shop_id"], p["sure"]

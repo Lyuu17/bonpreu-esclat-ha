@@ -37,7 +37,10 @@ async def run(hass, shop, entry):
             eq(len(await call(type="products")), 3, "products command")
             got = [(r["who"], r["total"], len(r["items"])) for r in await call(type="receipts")]
             eq(got, [("Anna", 8.0, 1), ("Anna", 4.2, 2), ("Anna", 5.25, 2)], "receipts command")
-            eq([p["id"] for p in await call(type="catalog", query="arros rodo")], ["1"], "catalog command")
+            eq([(p["id"], p["name"], p["price"]) for p in await call(type="catalog", query="leche")], [("2", "ALTRA Llet sencera 1L", 1.1)], "catalog command")
+            await call(type="pick", name="ALTRA Llet sencera 1L", product="2")
+            eq((await call(type="list", names=["altra llet sencera 1l"]))["items"]["altra llet sencera 1l"]["id"], "2", "remembers the picked product")
+            await call(type="pick", name="x", product="999", fails=True)
             await cart.run(hass, shop, entry, call)
             await call(type="variable", name="MARCA Arros rodo 1kg", on=True)
             eq(state("sensor.bonpreu_esclat_price_changes"), "0", "sold by weight")
