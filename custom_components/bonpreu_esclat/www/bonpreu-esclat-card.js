@@ -75,7 +75,7 @@ class BonpreuCard extends HTMLElement {
     const sub = el("div", { className: "sub" }, `${eur(p.price)}${kg} · ${day(p.date)} · bought ${p.bought}×`);
     if (p.change) sub.append(el("span", { className: p.change > 0 ? "up" : "down", textContent: ` ${p.change > 0 ? "▲" : "▼"} ${eur(Math.abs(p.change))}` }));
     const nodes = [row({
-      name: p.full_name, sub, image: p.image,
+      name: p.full_name, sub, image: p.image, icon: p.icon,
       onAdd: (b) => this._add(`${p.full_name.replace(/ \(kg\)$/, "")} (${eur(p.price)}${kg})`, b),
       onOpen: () => { this._open = this._open === p.name ? null : p.name; this._render(); },
     })];

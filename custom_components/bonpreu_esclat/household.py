@@ -57,7 +57,7 @@ class Household:
                 self.saved["aliases"] = {drop_label(k): drop_label(v) for k, v in self.saved["aliases"].items()
                                          if drop_label(k) != drop_label(v)}
                 self.saved["variable"] = sorted(set(map(drop_label, self.saved["variable"])))
-                self.known = {n: {**p, "sure": True} for n, p in json.loads(
+                self.known = {n: {"id": "", **p, "sure": "id" in p and not p.get("guess")} for n, p in json.loads(
                     await self.hass.async_add_executor_job(KNOWN.read_text, "utf-8")).items()}
                 self._loaded = True
 

@@ -53,6 +53,8 @@ def build(receipts: list, aliases: dict, variable: list, catalog=None, picked=No
         p["label"] = catalog.accents(p["name"]) if catalog else p["name"]
         hit, sure = max(found, key=lambda m: m[1], default=(None, False))
         p["shop_id"], p["sure"] = hit["id"] if hit else "", sure
+        p["icon"] = next((i for n in p["receipt_names"] if (i := (matches or {}).get(
+            f"{n} (kg)" if p["name"].endswith(" (kg)") else n, {}).get("icon"))), "")
         p["shop_name"] = hit["name"] if hit else ""
         p["image"], p["full_name"] = hit["image"] if hit else "", hit["name"] if sure else p["label"]
     return sorted(products.values(), key=lambda p: (-p["bought"], p["name"]))

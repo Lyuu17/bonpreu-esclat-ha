@@ -79,5 +79,5 @@ assert "Ous?" not in {p["name"] for p in build(bought, {}, [], rows, {"ous": "1"
 assert all(isinstance(v, (str, int, float, bool, list, dict)) for v in got["OUS M"].values())  # can be sent to the card
 # the shipped list holds ids and names, nothing about who bought what
 known = json.loads((root / "products.json").read_text(encoding="utf-8"))
-assert known and all(set(p) == {"id", "name"} and p["id"].isdigit() and p["name"] for p in known.values())
+assert known and all(set(p) - {"guess"} == {"id", "name"} and p["id"].isdigit() and p["name"] or set(p) == {"icon"} for p in known.values())
 print("logic ok")
