@@ -127,7 +127,8 @@ class Household:
     def receipts(self):
         """All receipts, oldest first, each with the name of who bought it."""
         names = {e.unique_id: e.title for e in self.hass.config_entries.async_entries(DOMAIN)}
-        return sorted(({**r, "who": names.get(r["account"], "")} for r in self.saved["receipts"].values()),
+        changes = {o.get("receipt"): o.get("changes", []) for o in self.saved["orders"].values()}
+        return sorted(({**r, "who": names.get(r["account"], ""), "changes": changes.get(k, [])} for k, r in self.saved["receipts"].items()),
                       key=lambda r: r["when"])
 
     async def async_rebuild(self):
@@ -174,12 +175,14 @@ class Household:
         for c in self.accounts:
             try:
                 for o in await c.cart.orders() if c.cart else []:
-                    receipt = next((r for r in self.saved["receipts"].values() if r["ok"] and r["when"][:10] == o["day"]
+                    rid = next((k for k, r in self.saved["receipts"].items() if r["ok"] and r["when"][:10] == o["day"]
                                     and abs(r["total"] - o["total"]) < 0.011), None)
-                    if not receipt or o["id"] in self.saved["orders"]:
+                    if not rid or "changes" in self.saved["orders"].get(o["id"], {}):
                         continue
-                    found = matching.from_order(receipt["items"], await c.cart.order(o["id"]))
-                    self.saved["orders"][o["id"]] = {"account": c.config_entry.unique_id, "day": o["day"], "products": {
+                    bought, changes = await c.cart.order(o["id"])
+                    found = matching.from_order(self.saved["receipts"][rid]["items"], bought)
+                    self.saved["orders"][o["id"]] = {"account": c.config_entry.unique_id, "day": o["day"], "receipt": rid,
+                                                     "changes": changes, "products": {
                         n: {"id": p["id"], "name": p["name"]} for n, p in found.items()}}
                     new = True
             except (ApiError, AuthError) as e:

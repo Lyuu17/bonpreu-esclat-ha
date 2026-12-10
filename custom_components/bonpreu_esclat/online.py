@@ -57,14 +57,25 @@ def read_total(data):
 
 
 def read_order(data):
-    """What was delivered: [{id, name, price}]. Replaced products count as what came instead."""
+    """(what was delivered, what is not as ordered). Products are {id, name, qty, price}."""
+    def read(p):
+        return {"id": p["retailerProductId"], "name": " ".join(p["name"].split()), "qty": p["quantity"],
+                "price": round(float(p["prices"]["retail"]["amount"]) / p["quantity"], 2)}
+
     try:
-        groups, out = data["groupedProducts"], []
+        groups, bought, changes = data["groupedProducts"], [], []
         for p in groups["products"] + groups.get("substitutes", []):
-            came = p.get("substitutes") or []
-            out += [s for s in came if s.get("status") == "ACCEPTED"] if came else [p]
-        return [{"id": p["retailerProductId"], "name": " ".join(p["name"].split()),
-                 "price": float(p["prices"]["retail"]["amount"]) / p["quantity"]} for p in out if p["quantity"]]
+            if not p["quantity"]:
+                continue
+            if not p.get("substitutes"):
+                bought.append(read(p))
+                continue
+            came = [read(s) for s in p["substitutes"] if s.get("status") == "ACCEPTED" and s["quantity"]]
+            bought += came
+            changes.append({"what": "replaced" if came else "missing", "ordered": read(p), "came": came})
+        for group, what in (("missings", "missing"), ("returns", "returned")):
+            changes += [{"what": what, "ordered": read(p), "came": []} for p in groups.get(group, []) if p["quantity"]]
+        return bought, changes
     except (KeyError, TypeError, ValueError) as e:
         raise ApiError(f"order not understood: {e!r}") from e
 

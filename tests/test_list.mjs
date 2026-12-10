@@ -1,7 +1,7 @@
 // Run: node tests/test_list.mjs
 import assert from "node:assert";
 import { parseItem, readLine, rule, total, withQty } from "../custom_components/bonpreu_esclat/www/list.js";
-import { unify } from "../custom_components/bonpreu_esclat/www/receipts.js";
+import { changeText, unify } from "../custom_components/bonpreu_esclat/www/receipts.js";
 
 assert.deepEqual(parseItem("2× Llet (1.25 €)"), { qty: 2, name: "Llet", price: 1.25, kg: false });
 assert.deepEqual(parseItem("Pomes (2.40 €/kg)"), { qty: 1, name: "Pomes", price: null, kg: true });
@@ -28,4 +28,7 @@ for (const t of ["Abans 4,19€", "10% de descompte", "20% de bonificació targe
 const milk = { name: "LLET", qty: 1, price: 1.1, amount: 1.1, per_kg: false };
 assert.deepEqual(unify([milk, { ...milk, qty: 2, amount: 2.2 }, { ...milk, price: 1, amount: 1 }]),
   [{ ...milk, qty: 3, amount: 3.3 }, { ...milk, price: 1, amount: 1 }]);
+const ordered = { name: "Pa", qty: 2, price: 1 };
+assert.equal(changeText({ what: "replaced", ordered, came: [{ name: "Coca", qty: 2, price: 1.5 }] }), "Replaced: 2 × Pa (1.00 €) → 2 × Coca (1.50 €)");
+assert.equal(changeText({ what: "missing", ordered, came: [] }), "Not delivered: 2 × Pa (1.00 €)");
 console.log("list ok");

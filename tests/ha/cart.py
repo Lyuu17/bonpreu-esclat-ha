@@ -46,6 +46,9 @@ async def run(hass, bonpreu, entry, call):
                    {"id": "o-2", "finalPrice": {"amount": "9999"}, "delivery": {"slot": {"startDate": "2026-01-01T11:00"}}}]
     await home.async_orders()
     eq((list(home.saved["orders"]), home.matches["MARCA Arros rodo 1kg"]), (["o-1"], {"id": "2", "name": "MARCA Arros rodo 1kg", "sure": True}), "order")
+    got = next(r for r in await call(type="receipts") if r["changes"])
+    eq((got["when"], [(c["what"], c["ordered"]["name"], c["ordered"]["qty"], c["ordered"]["price"], [p["name"] for p in c["came"]]) for c in got["changes"]]),
+       (receipt["when"], [("replaced", "Cols", 2, 1.25, ["Naps"]), ("missing", "Pa", 1, 1.25, []), ("missing", "Sal", 1, 1.25, [])]), "changes to the order")
     shop.orders = [{"id": "o-3"}]
     await home.async_orders()  # unreadable answers only log
     home.saved["orders"].clear()

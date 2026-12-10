@@ -9,6 +9,7 @@ h3{margin:16px 0 4px;font-size:.9em;font-weight:500;color:var(--secondary-text-c
 .main{flex:1;min-width:0;text-align:left;background:none;border:0;font:inherit;color:inherit;padding:6px 0}
 button.main{cursor:pointer}
 .main .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.changes{margin:8px 0;padding:8px 8px 8px 28px;border-left:3px solid var(--warning-color);overflow-wrap:anywhere}
 .sub{font-size:.85em;color:var(--secondary-text-color)}
 .up{color:var(--error-color)}.down{color:var(--success-color)}
 .add{width:44px;height:44px;border-radius:50%;border:0;font-size:22px;cursor:pointer;background:var(--primary-color);color:var(--text-primary-color);flex:none}

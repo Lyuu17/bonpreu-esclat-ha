@@ -35,7 +35,7 @@ async def ws_products(hass, connection, msg):
 @websocket_api.async_response
 async def ws_receipts(hass, connection, msg):
     if home := _household(hass, connection, msg):
-        keys = ("who", "when", "store", "total", "discount", "service", "items", "ok")
+        keys = ("who", "when", "store", "total", "discount", "service", "items", "ok", "changes")
         # ponytail: last 100 receipts, add paging if anyone scrolls that far
         connection.send_result(msg["id"], [{k: r[k] for k in keys} for r in reversed(home.receipts[-100:])])
 

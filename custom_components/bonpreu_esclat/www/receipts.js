@@ -16,6 +16,13 @@ export function unify(items) {
   return [...lines.values()];
 }
 
+// How the delivery differs from what was ordered.
+export function changeText({ what, ordered, came }) {
+  const one = (p) => `${p.qty} × ${p.name} (${eur(p.price)})`;
+  if (what === "replaced") return `Replaced: ${one(ordered)} → ${came.map(one).join(" + ")}`;
+  return `${what === "missing" ? "Not delivered" : "Returned"}: ${one(ordered)}`;
+}
+
 export function receiptNodes(list, products, onAdd) {
   // what the shop calls it; plain receipt text when the product is not found
   const found = new Map(products.flatMap((p) => p.receipt_names.map((n) => [n, p])));
@@ -36,8 +43,9 @@ export function receiptNodes(list, products, onAdd) {
   const extra = (name, n, style = "") => (n ? [el("div", { className: `extra ${style}` }, el("span", { textContent: name }), el("span", { textContent: eur(n) }))] : []);
   const people = new Set(list.map((r) => r.who)).size > 1;
   return [...(list.length ? [el("h3", { textContent: "Receipts" })] : []), ...list.map((r) => el("details", {},
-    el("summary", {}, `${day(r.when.slice(0, 10))} · ${people && r.who ? `${r.who} · ` : ""}${eur(r.total)}`),
+    el("summary", {}, `${day(r.when.slice(0, 10))} · ${people && r.who ? `${r.who} · ` : ""}${eur(r.total)}${r.changes.length ? ` · ${r.changes.length} ${r.changes.length === 1 ? "change" : "changes"}` : ""}`),
     el("div", { className: "sub", textContent: r.ok ? r.store : `${r.store} · could not be read completely` }),
+    ...(r.changes.length ? [el("ul", { className: "changes" }, ...r.changes.map((c) => el("li", { textContent: changeText(c) })))] : []),
     ...(r.items.length ? [table(r.items)] : []), el("div", { className: "extras" }, ...extra("Delivery", r.service),
       ...extra("Discount", r.discount, "down"), ...extra("Total", r.total, "sum"))))];
 }

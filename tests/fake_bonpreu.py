@@ -280,8 +280,14 @@ class FakeShop:
         if r.match_info["id"] == "recent":
             return web.json_response({"upcoming": [], "delivered": self.orders})
         assert r.match_info["id"] == "o-1"
+
+        def item(i, name, n):
+            return {"retailerProductId": i, "name": name, "quantity": n, "prices": {"retail": {"amount": str(n * 1.25)}}}
         return web.json_response({"groupedProducts": {"products": [
-            {"retailerProductId": "2", "name": "MARCA Arros rodo 1kg", "quantity": 1, "prices": {"retail": {"amount": "1.50"}}}]}})
+            {"retailerProductId": "2", "name": "MARCA Arros rodo 1kg", "quantity": 1, "prices": {"retail": {"amount": "1.50"}}}],
+            "substitutes": [{**item("8", "Cols", 2), "substitutes": [{**item("9", "Naps", 2), "status": "ACCEPTED"}]},
+                            {**item("5", "Pa", 1), "substitutes": [{**item("6", "Pa dolç", 1), "status": "REJECTED"}]}],
+            "missings": [item("7", "Sal", 1)]}})
 
     async def add(self, r):
         if (have := self.basket(r)) is None:
