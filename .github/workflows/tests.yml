@@ -18,7 +18,7 @@ jobs:
           run() { docker run --rm -v "$PWD:/repo:ro" --entrypoint python3 ghcr.io/home-assistant/home-assistant:stable -B "/repo/tests/$1"; }
           run test_logic.py
           run test_home_assistant.py
-      - run: node --check custom_components/bonpreu_esclat/www/bonpreu-esclat-card.js
+      - run: node tests/test_list.mjs
   hassfest:
     name: Home Assistant's own checks
     runs-on: ubuntu-latest

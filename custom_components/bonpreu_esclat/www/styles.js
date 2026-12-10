@@ -22,4 +22,11 @@ summary{padding:12px 0;cursor:pointer}
 .line{display:flex;justify-content:space-between;gap:12px;padding:4px 0;font-size:.9em}
 .line span:last-child{white-space:pre}
 details .line:last-child{padding-bottom:12px}
+.item{display:flex;gap:12px;align-items:center;cursor:pointer}
+.item input{width:22px;height:22px;flex:none}
+.item.done{text-decoration:line-through;color:var(--secondary-text-color)}
+.step{width:40px;height:40px;border-radius:50%;border:1px solid var(--divider-color);background:none;color:inherit;font-size:20px;cursor:pointer;flex:none}
+.qty{min-width:20px;text-align:center}
+.total{display:flex;justify-content:space-between;border-top:1px solid var(--divider-color);margin-top:8px;padding-top:12px;font-size:1.2em;font-weight:500}
+.clear{background:none;border:0;color:var(--primary-color);font:inherit;padding:12px 0;cursor:pointer}
 .msg{padding:12px 0;color:var(--secondary-text-color)}`;

@@ -14,7 +14,7 @@ async def run(hass, entry):
     async with aiohttp.ClientSession() as s:
         async with s.get(f"http://localhost:8129/{DOMAIN}/bonpreu-esclat-card.js") as r:
             eq(r.status, 200, "card file")
-            for part in re.findall(r'from "\./([\w.-]+)"', await r.text()):
+            for part in re.findall(r'(?:from|import) "\./([\w.-]+)"', await r.text()):
                 async with s.get(f"http://localhost:8129/{DOMAIN}/{part}") as piece:
                     eq(piece.status, 200, part)
         async with s.ws_connect("http://localhost:8129/api/websocket") as ws:

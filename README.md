@@ -18,6 +18,13 @@ type: custom:bonpreu-esclat-card
 entity: todo.shopping_list
 ```
 
+For the list itself, with quantities and a total:
+
+```yaml
+type: custom:bonpreu-esclat-list-card
+entity: todo.shopping_list
+```
+
 If Bonpreu asks for a captcha, run `python tools/bonpreu_login.py` on a Windows PC instead. You sign in on Bonpreu's own page, and the script saves a token to `.bonpreu_token`: choose "Use a token" in Home Assistant, paste the `refresh_token` value and delete the file.
 
 ## Privacy

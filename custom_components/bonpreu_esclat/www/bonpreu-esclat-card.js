@@ -1,4 +1,5 @@
 // Bonpreu Esclat card: search past and new products, add them to a to-do list.
+import "./list-card.js";
 import { day, el, eur, plain } from "./dom.js";
 import { detail } from "./detail.js";
 import { receiptNodes } from "./receipts.js";
