@@ -1,25 +1,25 @@
 from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.util import dt as dt_util
 
-from .entity import BonpreuEntity
+from .entity import AccountEntity, HouseholdEntity
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
     c = entry.runtime_data
-    async_add_entities([SpentMonth(c, "spent_month"), LastReceipt(c, "last_receipt"), PriceChanges(c, "price_changes")])
+    async_add_entities([AccountSpent(c, "spent_month")])
+    if c.household.owner == entry.entry_id:
+        async_add_entities([Spent(c, "spent_month"), LastReceipt(c, "last_receipt"), PriceChanges(c, "price_changes")])
 
 
-class _Base(BonpreuEntity, SensorEntity):
-    @property
-    def receipts(self):
-        return sorted(self.coordinator.saved["receipts"].values(), key=lambda r: r["when"])
-
-
-class SpentMonth(_Base):
+class _Spent(SensorEntity):
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_state_class = SensorStateClass.TOTAL
     _attr_native_unit_of_measurement = "EUR"
     _attr_icon = "mdi:cart"
+
+    @property
+    def receipts(self):
+        return self.household.receipts
 
     @property
     def last_reset(self):
@@ -38,31 +38,42 @@ class SpentMonth(_Base):
         return {"months": months, "receipts": len(self.receipts), "unreadable_receipts": sum(not r["ok"] for r in self.receipts)}
 
 
-class LastReceipt(_Base):
+class Spent(_Spent, HouseholdEntity):
+    pass
+
+
+class AccountSpent(_Spent, AccountEntity):
+    @property
+    def receipts(self):
+        return [r for r in self.household.receipts if r["account"] == self.account]
+
+
+class LastReceipt(HouseholdEntity, SensorEntity):
     _attr_device_class = SensorDeviceClass.MONETARY
     _attr_native_unit_of_measurement = "EUR"
     _attr_icon = "mdi:receipt-text"
 
     @property
     def native_value(self):
-        return self.receipts[-1]["total"] if self.receipts else None
+        receipts = self.household.receipts
+        return receipts[-1]["total"] if receipts else None
 
     @property
     def extra_state_attributes(self):
-        if not self.receipts:
+        if not (receipts := self.household.receipts):
             return {}
-        r = self.receipts[-1]
-        return {"date": r["when"][:10], "store": r["store"], "discount": r["discount"], "lines": len(r["items"])}
+        r = receipts[-1]
+        return {"who": r["who"], "date": r["when"][:10], "store": r["store"], "discount": r["discount"], "lines": len(r["items"])}
 
 
-class PriceChanges(_Base):
+class PriceChanges(HouseholdEntity, SensorEntity):
     """Products whose price on the last purchase differs from the purchase before."""
 
     _attr_icon = "mdi:trending-up"
 
     @property
     def _changed(self):
-        return sorted((p for p in self.coordinator.data if p["change"]), key=lambda p: p["date"], reverse=True)
+        return sorted((p for p in self.household.products if p["change"]), key=lambda p: p["date"], reverse=True)
 
     @property
     def native_value(self):

@@ -2,6 +2,7 @@
 import base64
 import hashlib
 import io
+import json
 import pathlib
 
 from aiohttp import web
@@ -9,6 +10,7 @@ import numpy as np
 from PIL import Image
 
 PORT = 9911
+PEOPLE = {"anna": ("101", "102", "103"), "biel": ("102", "201")}  # they share a card: both see 102
 BASE = f"http://localhost:{PORT}/"
 APP = "cat.bonpreuesclat://oauth/callback"
 GLYPHS = pathlib.Path(__file__).resolve().parent.parent / "custom_components/bonpreu_esclat/glyphs.npz"
@@ -19,6 +21,7 @@ RECEIPTS = {
             5.25, "2026-01-01"),
     "102": (["POMES", "0.500kg NET X 2.40/kg 1.20", "MARCA Arros rodo 1kg              3.00", "2 unitats x 1.50",
              "TOTAL                             4.20"], 4.20, "2026-01-08"),
+    "201": (["MARCA Arros rodo 1kg              1.75", "TOTAL                             1.75"], 1.75, "2026-01-10"),
     # its lines do not add up to the total
     "103": (["MARCA Arros rodo 1kg              9.00", "TOTAL                             8.00"], 8.00, "2026-01-09"),
 }
@@ -51,10 +54,11 @@ def html(text):
 class FakeBonpreu:
     def __init__(self):
         self.password, self.pin, self.captcha, self.ask_pin = "good", "123456", "false", True
-        self.refresh, self.access, self.count, self.challenge, self.state = None, None, 0, None, None
+        self.refresh, self.access, self.count, self.challenge, self.state, self.user = {}, {}, 0, None, None, None
         self.downloads = []
         self.images = {i: draw(lines) for i, (lines, _, _) in RECEIPTS.items()}
         self.catalog_down = False
+        self.forge = ""
 
     async def start(self):
         app = web.Application()
@@ -71,10 +75,10 @@ class FakeBonpreu:
     async def stop(self):
         await self._runner.cleanup()
 
-    def point(self, client):
+    def point(self, const):
         """Send the integration's requests here."""
-        client.REALM, client.OIDC = f"{BASE}realm/", f"{BASE}realm/oidc"
-        client.TOKEN_URL, client.API, client.SITEMAP = f"{client.OIDC}/token", f"{BASE}api", f"{BASE}sitemap.xml"
+        const.REALM, const.OIDC = f"{BASE}realm/", f"{BASE}realm/oidc"
+        const.API, const.SITEMAP = f"{BASE}api", f"{BASE}sitemap.xml"
 
     # --- sign-in -------------------------------------------------------------
     def login_page(self):
@@ -95,10 +99,11 @@ class FakeBonpreu:
         assert "SESSION=a.b==" in r.headers["Cookie"] and r.query["b"] == "2"
         if d["password"] != self.password:
             return self.login_page()
+        self.user = d["username"].split("@")[0]
         raise web.HTTPFound("/realm/pin" if self.ask_pin else self.done())
 
     def done(self):
-        return f"{APP}?code=CODE&state={self.state}"
+        return f"{APP}?code=CODE&state={self.forge}{self.state}"
 
     async def pin_page(self, r):
         return html('<form id="kc-email-totp-code-login-form" class="x" action="/realm/pin?x=1&amp;y=2" method="post">'
@@ -117,30 +122,43 @@ class FakeBonpreu:
         if d["grant_type"] == "authorization_code":
             sent = base64.urlsafe_b64encode(hashlib.sha256(d["code_verifier"].encode()).digest()).rstrip(b"=").decode()
             assert d["code"] == "CODE" and sent == self.challenge and d["redirect_uri"] == APP
-        elif d["refresh_token"] != self.refresh:
+            user = self.user
+        elif not (user := self.who(self.refresh, d["refresh_token"])):
             return web.json_response({"error": "invalid_grant"}, status=400)
         self.count += 1
-        self.refresh, self.access = f"REFRESH{self.count}", f"ACCESS{self.count}"
-        return web.json_response({"access_token": self.access, "refresh_token": self.refresh, "refresh_expires_in": 0})
+        body = base64.urlsafe_b64encode(json.dumps({"sub": f"id-{user}", "given_name": user.title()}).encode())
+        self.refresh[user], self.access[user] = f"REFRESH{self.count}", f"{self.count}.{body.rstrip(b'=').decode()}.sig"
+        return web.json_response({"access_token": self.access[user], "refresh_token": self.refresh[user], "refresh_expires_in": 0})
+
+    @staticmethod
+    def who(tokens, token):
+        return next((u for u, t in tokens.items() if t == token), None)
 
     # --- app data ------------------------------------------------------------
     def allowed(self, r):
-        return r.headers.get("Authorization") == f"Bearer {self.access}"
+        user = self.who(self.access, r.headers.get("Authorization", "").removeprefix("Bearer "))
+        assert r.cookies.get("ACCOUNT") in (None, user), "accounts got mixed up"
+        return user
+
+    def answer(self, user, data):
+        r = web.json_response({"responseData": data})
+        r.set_cookie("ACCOUNT", user)
+        return r
 
     async def transactions(self, r):
-        if not self.allowed(r):
+        if not (user := self.allowed(r)):
             return web.json_response({}, status=401)
         rows = [{"totalAmount": total, "storeId": "3996", "posDateTime": day, "posId": "1", "transId": i,
-                 "startDateTime": f"{day}T10:00:00.00", "storeName": "Botiga"} for i, (_, total, day) in RECEIPTS.items()]
+                 "startDateTime": f"{day}T10:00:00.00", "storeName": "Botiga"} for i in PEOPLE[user] for _, total, day in [RECEIPTS[i]]]
         rows.append({"totalAmount": 0.0, "storeId": "0", "posDateTime": "2026-01-02", "posId": "-66", "transId": "9",
                      "startDateTime": "2026-01-02T10:00:00.163", "storeName": "Default Value"})
-        return web.json_response({"responseData": {"details": rows}})
+        return self.answer(user, {"details": rows})
 
     async def ticket(self, r):
-        if not self.allowed(r):
+        if not (user := self.allowed(r)):
             return web.json_response({}, status=401)
         self.downloads.append(r.match_info["id"])
-        return web.json_response({"responseData": base64.b64encode(self.images[r.match_info["id"]]).decode()})
+        return self.answer(user, base64.b64encode(self.images[r.match_info["id"]]).decode())
 
     async def sitemap(self, r):
         if self.catalog_down:

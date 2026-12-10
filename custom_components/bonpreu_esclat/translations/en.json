@@ -45,10 +45,11 @@
       "invalid_pin": "Wrong PIN, try again"
     },
     "abort": {
-      "single_instance_allowed": "Already set up",
       "reauth_successful": "Signed in again",
       "use_browser": "Too many wrong tries, or Bonpreu wants a captcha. Check your login on their website, or start again and use a token.",
-      "pin_failed": "Bonpreu did not accept the PIN or it expired. Start again to get a new one."
+      "pin_failed": "Bonpreu did not accept the PIN or it expired. Start again to get a new one.",
+      "already_configured": "This Bonpreu account is already added",
+      "wrong_account": "That is a different Bonpreu account. Sign in with the one that expired."
     }
   },
   "entity": {

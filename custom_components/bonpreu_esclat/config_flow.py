@@ -1,14 +1,17 @@
+"""The sign-in screens."""
 from __future__ import annotations
 
 import aiohttp
 import voluptuous as vol
 
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigFlow
-from homeassistant.helpers.aiohttp_client import async_create_clientsession, async_get_clientsession
+from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 
-from .client import ApiError, AuthError, CaptchaError, Client, SignIn
+from .client import Client
 from .const import DOMAIN
+from .errors import ApiError, AuthError, CaptchaError
+from .sign_in import SignIn
 
 SECRET = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 EMAIL = TextSelector(TextSelectorConfig(type=TextSelectorType.EMAIL))
@@ -40,7 +43,7 @@ class Flow(ConfigFlow, domain=DOMAIN):
             self._signin = SignIn(session)
             try:
                 token = await self._signin.start(user_input["email"].strip(), user_input["password"])
-                return self._finish(token) if token else await self.async_step_pin()
+                return await self._finish(token) if token else await self.async_step_pin()
             except AuthError:
                 self._wrong += 1
                 if self._wrong >= MAX_WRONG:
@@ -58,7 +61,7 @@ class Flow(ConfigFlow, domain=DOMAIN):
         if user_input:
             try:
                 if token := await self._signin.pin("".join(filter(str.isdigit, user_input["pin"]))):
-                    return self._finish(token)
+                    return await self._finish(token)
             except AuthError:
                 self._wrong_pin += 1
                 if self._wrong_pin >= MAX_WRONG_PIN:
@@ -71,10 +74,8 @@ class Flow(ConfigFlow, domain=DOMAIN):
     async def async_step_token(self, user_input=None):
         errors = {}
         if user_input:
-            token = [user_input["refresh_token"].strip()]
             try:
-                await Client(async_get_clientsession(self.hass), token[0], token.append).login()
-                return self._finish(token[-1])
+                return await self._finish(user_input["refresh_token"].strip())
             except AuthError:
                 errors["base"] = "invalid_auth"
             except ApiError:
@@ -82,8 +83,15 @@ class Flow(ConfigFlow, domain=DOMAIN):
         return self.async_show_form(step_id="token", errors=errors,
                                     data_schema=vol.Schema({vol.Required("refresh_token"): SECRET}))
 
-    def _finish(self, token):
+    async def _finish(self, token):
         data = {"refresh_token": token}
+        client = Client(async_create_clientsession(self.hass, cookie_jar=aiohttp.DummyCookieJar()), token,
+                        lambda t: data.update(refresh_token=t))
+        await client.login()
+        account, name = client.account()
+        await self.async_set_unique_id(account)
         if self.source == SOURCE_REAUTH:
+            self._abort_if_unique_id_mismatch(reason="wrong_account")
             return self.async_update_reload_and_abort(self._get_reauth_entry(), data=data)
-        return self.async_create_entry(title="Bonpreu Esclat", data=data)
+        self._abort_if_unique_id_configured()
+        return self.async_create_entry(title=name, data=data)

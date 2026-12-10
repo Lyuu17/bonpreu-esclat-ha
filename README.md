@@ -10,7 +10,8 @@ Unofficial. Not affiliated with Bonpreu Esclat, and it can stop working whenever
 
 1. HACS → three dots → Custom repositories → add this repository as type **Integration**, then download it and restart Home Assistant.
 2. Settings → Devices & services → Add integration → **Bonpreu Esclat**, and sign in with your Bonpreu email and password, then the PIN it emails you. They are used once to get a token and are not saved.
-3. Add the card to a dashboard:
+3. To add someone else, use Add integration again with their account. Everyone then sees all receipts and prices together, and each person gets their own spending sensor. Rename an account in Home Assistant to change the name shown.
+4. Add the card to a dashboard:
 
 ```yaml
 type: custom:bonpreu-esclat-card
@@ -25,6 +26,7 @@ Home Assistant keeps the token, dates, stores, products, prices and totals. It n
 
 ## Limits
 
+- Everyone who can open your Home Assistant can see all the receipts. Removing an account deletes its receipts from Home Assistant.
 - New products have no price: Bonpreu's app does not give one, and the online shop blocks automated visits to its product pages.
 - Online receipts show one total discount, so tracked prices are before discounts.
 - Fresh food without kg on the receipt can look like a price change. Tick "Sold by weight" on the card.
