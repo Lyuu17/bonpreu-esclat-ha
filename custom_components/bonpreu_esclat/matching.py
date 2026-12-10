@@ -56,3 +56,39 @@ def choose(name, price, ids, catalog, shop):
         return None, False
     p = min(near, key=lambda p: (norm(p["name"]) != norm(name), -score(p), abs(cost(p) - price)))
     return p, [norm(x["name"]) for x in pool].count(norm(name)) == 1 and norm(p["name"]) == norm(name)
+
+
+def from_order(items, bought):
+    """{receipt name: product} for the receipt of an online order. `bought`: [{id, name, price}]."""
+    cut = lambda name: " ".join(name.split())[:30].strip().casefold()  # receipts show 30 letters
+    lines, out = {}, {}
+    for i in items:
+        lines.setdefault(f"{i['name']} (kg)" if i["per_kg"] else i["name"], (i["name"], set()))[1].add(i["price"])
+    left = {p["id"]: p for p in bought}
+    by_name = {}
+    for p in left.values():
+        by_name.setdefault(cut(p["name"]), []).append(p)
+    for key, (name, _) in list(lines.items()):
+        if same := by_name.get(cut(name)):
+            if len(same) == 1:
+                out[key] = same[0]
+            del lines[key]
+            for p in same:
+                left.pop(p["id"], None)
+
+    def shared(name, p):
+        """Words both have, brands (all capitals) aside."""
+        theirs = norm(p["name"]).split("-")
+        return sum(any(t.startswith(w) for t in theirs) for token in name.split() if not token.isupper()
+                   for w in norm(token).split("-") if len(w) > 2)
+
+    # other wording: same price, and most words in common
+    while True:
+        score = {(k, i): n for k, (name, prices) in lines.items() for i, p in left.items()
+                 if any(abs(p["price"] - x) < 0.011 for x in prices) and (n := shared(name, p))}
+        pair = next(((k, i) for (k, i), n in score.items()
+                     if all(n > m for (k2, i2), m in score.items() if (k2 == k) != (i2 == i))), None)
+        if not pair:
+            return out
+        out[pair[0]] = left.pop(pair[1])
+        del lines[pair[0]]

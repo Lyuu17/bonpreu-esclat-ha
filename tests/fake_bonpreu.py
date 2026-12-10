@@ -182,13 +182,13 @@ class FakeShop:
         self.bonpreu, self.login, self.state = bonpreu, None, "STATE-1234"
         self.device, self.access, self.refresh, self.carts = None, {}, {}, {}
         self.broken = self.forged = self.ask_pin = self.pinning = self.sold_out = False
-        self.count = 0
+        self.count, self.orders = 0, []
 
     def routes(self):
         return [web.get("/shop/v1/mobileDevice/{id}", self.get_device), web.put("/shop/v1/mobileDevice/{id}", self.put_device),
                 web.get("/shop/v1/authorize/uris", self.uris), web.post("/shop/v1/authorize", self.exchange),
                 web.post("/shop/v1/authorize/refresh", self.renew), web.put("/shop/v1/products", self.products), web.get("/shop/v4/products/search", self.search),
-                web.get("/shop/v1/carts/active", self.cart), web.post("/shop/v2/carts/active", self.add), web.get("/shop/v2/orders/recent", self.orders),
+                web.get("/shop/v1/carts/active", self.cart), web.post("/shop/v2/carts/active", self.add), web.get("/shop/v2/orders/{id}", self.order),
                 web.get("/web/authorize", self.authorize), web.get("/web/sso-login", self.sso), web.get("/web/sso-login/auth", self.sso_auth)]
 
     def token(self, r):
@@ -274,9 +274,14 @@ class FakeShop:
                                   "groups": [{"retailerProductId": i, "quantity": n} for i, n in have.items()],
                                   "totals": {"itemPriceAfterPromos": {"amount": "4.50"}}})
 
-    async def orders(self, r):
-        user = FakeBonpreu.who(self.access, self.token(r))
-        return web.json_response({user: 1}) if user else web.Response(status=401)
+    async def order(self, r):
+        if not FakeBonpreu.who(self.access, self.token(r)):
+            return web.Response(status=401)
+        if r.match_info["id"] == "recent":
+            return web.json_response({"upcoming": [], "delivered": self.orders})
+        assert r.match_info["id"] == "o-1"
+        return web.json_response({"groupedProducts": {"products": [
+            {"retailerProductId": "2", "name": "MARCA Arros rodo 1kg", "quantity": 1, "prices": {"retail": {"amount": "1.50"}}}]}})
 
     async def add(self, r):
         if (have := self.basket(r)) is None:

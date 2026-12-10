@@ -40,10 +40,16 @@ async def run(hass, bonpreu, entry, call):
         await call(**cart, items=bad, fails=True)
     await call(type="fill_cart", cart="someone else", items={"1": 1}, fails=True)
 
-    # orders: only orders
-    eq(await call(type="orders", cart=entry.entry_id, path="v2/orders/recent"), {"anna": 1}, "orders")
-    for bad in ("v1/user/current", "v1/carts/active", "v2/orders/../user", "v2/orders/a?b=c", "v2/orders/recent\n", "https://x/v2/orders"):
-        await call(type="orders", cart=entry.entry_id, path=bad, fails=True)
+    # an online order tells exactly what was bought
+    receipt = next(r for r in home.saved["receipts"].values() if any(i["name"] == "MARCA Arros rodo 1kg" for i in r["items"]))
+    shop.orders = [{"id": "o-1", "finalPrice": {"amount": str(receipt["total"])}, "delivery": {"slot": {"startDate": receipt["when"][:10] + "T11:00"}}},
+                   {"id": "o-2", "finalPrice": {"amount": "9999"}, "delivery": {"slot": {"startDate": "2026-01-01T11:00"}}}]
+    await home.async_orders()
+    eq((list(home.saved["orders"]), home.matches["MARCA Arros rodo 1kg"]), (["o-1"], {"id": "2", "name": "MARCA Arros rodo 1kg", "sure": True}), "order")
+    shop.orders = [{"id": "o-3"}]
+    await home.async_orders()  # unreadable answers only log
+    home.saved["orders"].clear()
+    await home.async_rebuild()
 
     # access tokens expire, and the new sign-in token is saved
     shop.access["anna"] = "expired"

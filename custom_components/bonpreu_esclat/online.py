@@ -56,6 +56,19 @@ def read_total(data):
     return None
 
 
+def read_order(data):
+    """What was delivered: [{id, name, price}]. Replaced products count as what came instead."""
+    try:
+        groups, out = data["groupedProducts"], []
+        for p in groups["products"] + groups.get("substitutes", []):
+            came = p.get("substitutes") or []
+            out += [s for s in came if s.get("status") == "ACCEPTED"] if came else [p]
+        return [{"id": p["retailerProductId"], "name": " ".join(p["name"].split()),
+                 "price": float(p["prices"]["retail"]["amount"]) / p["quantity"]} for p in out if p["quantity"]]
+    except (KeyError, TypeError, ValueError) as e:
+        raise ApiError(f"order not understood: {e!r}") from e
+
+
 class Online:
     """Prices and offers need no account, only a registered device."""
 
@@ -171,9 +184,19 @@ class Cart:
             await self._renew()
             return await self._online.call(method, path, self._access, **kw)
 
-    async def orders(self, path, params):
-        """What the shop answers about past orders, as it is."""
-        return await self._call("GET", path, params=params)
+    async def orders(self):
+        """Delivered orders: [{id, day, total}]."""
+        async with self._lock:
+            data = await self._call("GET", "v2/orders/recent")
+        try:
+            return [{"id": o["id"], "day": o["delivery"]["slot"]["startDate"][:10], "total": float(o["finalPrice"]["amount"])}
+                    for o in data["delivered"]]
+        except (KeyError, TypeError, ValueError) as e:
+            raise ApiError(f"orders not understood: {e!r}") from e
+
+    async def order(self, order_id):
+        async with self._lock:
+            return read_order(await self._call("GET", f"v2/orders/{quote(order_id, safe='')}"))
 
     async def fill(self, wanted):
         """Bring the cart up to `wanted` {product id: quantity}. Never takes anything out, and pressing twice adds nothing."""

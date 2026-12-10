@@ -38,7 +38,7 @@ class Household:
         self.owner = None  # entry id of the account that carries the household's sensors
         self.products = []
         self.catalog = Catalog([])
-        self.saved = {"receipts": {}, "aliases": {}, "variable": [], "device": {}, "picked": {}, "matches": {}}
+        self.saved = {"receipts": {}, "aliases": {}, "variable": [], "device": {}, "picked": {}, "matches": {}, "orders": {}}
         self._store = Store(hass, 1, DOMAIN)
         self._catalog_store = Store(hass, 1, f"{DOMAIN}.catalog")
         self._lock = asyncio.Lock()
@@ -153,6 +153,7 @@ class Household:
                 if cached:
                     self.catalog = await self.hass.async_add_executor_job(Catalog, cached["rows"])
             await self.async_rebuild()
+            await self.async_orders()
             await self.async_match()
         except Exception:  # noqa: BLE001 - background task
             _LOGGER.exception("Bonpreu catalog failed")
@@ -160,7 +161,32 @@ class Household:
     @property
     def matches(self):
         """Receipt names we know the product of. The shipped list helps where this home's own prices leave doubt."""
-        return self.known | {n: m for n, m in self.saved["matches"].items() if m.get("sure") or n not in self.known}
+        found = self.known | {n: m for n, m in self.saved["matches"].items() if m.get("sure") or n not in self.known}
+        ordered = {}
+        for order in sorted(self.saved["orders"].values(), key=lambda o: o["day"]):
+            for n, p in order["products"].items():  # two products under one name: the latest, as a guess
+                ordered[n] = {**p, "sure": ordered.get(n, {}).get("sure", True) and ordered.get(n, p)["id"] == p["id"]}
+        return found | ordered
+
+    async def async_orders(self):
+        """Online orders say exactly which products their receipts hold."""
+        new = False
+        for c in self.accounts:
+            try:
+                for o in await c.cart.orders() if c.cart else []:
+                    receipt = next((r for r in self.saved["receipts"].values() if r["ok"] and r["when"][:10] == o["day"]
+                                    and abs(r["total"] - o["total"]) < 0.011), None)
+                    if not receipt or o["id"] in self.saved["orders"]:
+                        continue
+                    found = matching.from_order(receipt["items"], await c.cart.order(o["id"]))
+                    self.saved["orders"][o["id"]] = {"account": c.config_entry.unique_id, "day": o["day"], "products": {
+                        n: {"id": p["id"], "name": p["name"]} for n, p in found.items()}}
+                    new = True
+            except (ApiError, AuthError) as e:
+                _LOGGER.warning("Bonpreu orders not available: %s", e)
+        if new:
+            await self.async_save()
+            await self.async_rebuild()
 
     async def async_match(self):
         """Find out which shop product each receipt name is. Once sure, it stays."""
@@ -210,6 +236,7 @@ class Household:
             await self._catalog_store.async_remove()
             self.hass.data.pop(DOMAIN, None)
             return
-        self.saved["receipts"] = {k: r for k, r in self.saved["receipts"].items() if r["account"] != account}
+        for what in ("receipts", "orders"):
+            self.saved[what] = {k: r for k, r in self.saved[what].items() if r["account"] != account}
         await self.async_save()
         await self.async_rebuild()
