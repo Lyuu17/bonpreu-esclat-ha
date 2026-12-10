@@ -46,23 +46,30 @@ async def run(hass, bonpreu, entry, call):
     receipt = next(r for r in home.saved["receipts"].values() if any(i["name"] == "MARCA Arros rodo 1kg" for i in r["items"]))
     shop.orders = [{"id": "o-1", "finalPrice": {"amount": str(receipt["total"])}, "delivery": {"slot": {"startDate": receipt["when"][:10] + "T11:00"}}},
                    {"id": "o-2", "finalPrice": {"amount": "9999"}, "delivery": {"slot": {"startDate": "2026-01-01T11:00"}}}]
-    await home.async_orders()
+    await home.async_orders(entry.runtime_data)
     eq((list(home.saved["orders"]), home.matches["MARCA Arros rodo 1kg"]), (["o-1"], {"id": "2", "name": "MARCA Arros rodo 1kg", "sure": True}), "order")
     got = next(r for r in await call(type="receipts") if r["changes"])
     eq((got["when"], [(c["what"], c["ordered"]["name"], c["ordered"]["qty"], c["ordered"]["price"], [p["name"] for p in c["came"]]) for c in got["changes"]]),
        (receipt["when"], [("replaced", "Cols", 2, 1.25, ["Naps"]), ("missing", "Pa", 1, 1.25, []), ("missing", "Sal", 1, 1.25, [])]), "changes to the order")
+    # also right at the start, while the account is still loading
+    home.saved["orders"].clear()
+    accounts, type(home).accounts = type(home).accounts, property(lambda self: [])
+    await home.async_catalog(entry.runtime_data)
+    type(home).accounts = accounts
+    eq(list(home.saved["orders"]), ["o-1"], "orders at the start")
+
     # what comes back later, and a bad order in between
     today = str(dt_util.now().date())
     shop.orders = [{**shop.orders[0], "id": "bad", "delivery": {"slot": {"startDate": today}}}, {**shop.orders[0], "delivery": {"slot": {"startDate": today}}}]
     home.saved["orders"]["bad"] = {"account": "x", "day": today, "receipt": home.saved["orders"]["o-1"]["receipt"], "products": {}}
     home.saved["orders"]["o-1"]["day"], shop.returned = today, True
     before = home.updated
-    await home.async_orders()
+    await home.async_orders(entry.runtime_data)
     eq([c["what"] for c in home.saved["orders"]["o-1"]["changes"]], ["replaced", "missing", "missing", "returned"], "returned later")
     assert home.updated > before and hass.states.get("sensor.bonpreu_esclat_price_changes").attributes["updated"] == home.updated
     shop.returned = False
     shop.orders = [{"id": "o-3"}]
-    await home.async_orders()  # unreadable answers only log
+    await home.async_orders(entry.runtime_data)  # unreadable answers only log
     home.saved["orders"].clear()
     await home.async_rebuild()
 

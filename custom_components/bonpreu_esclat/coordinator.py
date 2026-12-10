@@ -58,7 +58,7 @@ class Coordinator(DataUpdateCoordinator):
             raise UpdateFailed(str(e)) from e
         await self.household.async_rebuild()
         self.config_entry.async_create_background_task(
-            self.hass, self.household.async_catalog(), "bonpreu_esclat catalog")
+            self.hass, self.household.async_catalog(self), "bonpreu_esclat catalog")
 
     async def _add_receipt(self, t):
         receipts = self.household.saved["receipts"]

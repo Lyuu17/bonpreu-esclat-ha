@@ -10,7 +10,7 @@ async def run(hass, shop, entry):
     shop.catalog_down = True
     real, household_module.CATALOG_AGE = household_module.CATALOG_AGE, -1
     c = entry.runtime_data
-    await home.async_catalog()
+    await home.async_catalog(entry.runtime_data)
     eq(len(home.catalog.search("arros rodo")), 1, "old catalog kept when the shop refuses")
     household_module.CATALOG_AGE = real
 
