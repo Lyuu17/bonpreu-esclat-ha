@@ -8,14 +8,15 @@ export function receiptNodes(list, products) {
   const line = (i) => {
     const amount = i.per_kg ? `${i.qty} kg × ${eur(i.price)}` : i.qty > 1 ? `${i.qty} × ${eur(i.price)}` : "";
     const p = found.get(i.name), cost = el("span", { className: "cost", textContent: `${amount}  ${eur(i.amount)}` });
-      if (!p) return el("div", { className: "row line" }, el("div", { className: "main", textContent: i.name }), cost);
-      return el("div", { className: "row line" }, picture(p.image), el("div", { className: "main" },
-        el("div", { textContent: p.shop_name }), el("div", { className: "sub", textContent: i.name })), cost);
+    if (!p) return el("div", { className: "row line" }, el("div", { className: "main", textContent: i.name }), cost);
+    return el("div", { className: "row line" }, picture(p.image), el("div", { className: "main" },
+      el("div", { textContent: p.shop_name }), el("div", { className: "sub", textContent: i.name })), cost);
   };
-  const extra = (name, n) => (n ? [line({ name, qty: 1, amount: n })] : []);
+  const extra = (name, n, style = "") => (n ? [el("div", { className: `extra ${style}` }, el("span", { textContent: name }), el("span", { textContent: eur(n) }))] : []);
   const people = new Set(list.map((r) => r.who)).size > 1;
   return [...(list.length ? [el("h3", { textContent: "Receipts" })] : []), ...list.map((r) => el("details", {},
     el("summary", {}, `${day(r.when.slice(0, 10))} · ${people && r.who ? `${r.who} · ` : ""}${eur(r.total)}`),
     el("div", { className: "sub", textContent: r.ok ? r.store : `${r.store} · could not be read completely` }),
-    ...r.items.map(line), ...extra("Delivery", r.service), ...extra("Discount", r.discount)))];
+    ...r.items.map(line), el("div", { className: "extras" }, ...extra("Delivery", r.service),
+      ...extra("Discount", r.discount, "down"), ...extra("Total", r.total, "sum"))))];
 }

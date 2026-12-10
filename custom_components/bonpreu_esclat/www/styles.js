@@ -21,7 +21,9 @@ details{border-top:1px solid var(--divider-color)}
 summary{padding:12px 0;cursor:pointer}
 .line{font-size:.9em;min-height:40px}
 .cost{white-space:pre;flex:none}
-details .line:last-child{padding-bottom:12px}
+.extras{border-top:2px solid var(--divider-color);margin:8px 0 16px;padding-top:8px}
+.extra{display:flex;justify-content:space-between;padding:4px 0;font-weight:500}
+.extra.sum{font-size:1.1em;font-weight:700}
 .item{display:flex;gap:12px;align-items:center;cursor:pointer}
 .item input{width:22px;height:22px;flex:none}
 .item.done{text-decoration:line-through;color:var(--secondary-text-color)}
