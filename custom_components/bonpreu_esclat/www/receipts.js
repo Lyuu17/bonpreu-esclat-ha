@@ -23,10 +23,10 @@ export function receiptNodes(list, products, onAdd) {
   const line = (i) => {
     const p = found.get(i.name);
     const name = p?.shop_name ? el("div", { className: "prod" }, picture(p.image), el("div", {},
-      el("div", { textContent: p.shop_name }), el("div", { className: "sub", textContent: i.name }))) : el("div", { textContent: i.name });
+      el("div", { textContent: p.shop_name }), el("div", { className: "sub", textContent: p.label.replace(/ \(kg\)$/, "") }))) : el("div", { textContent: p ? p.label.replace(/ \(kg\)$/, "") : i.name });
     const add = el("button", { className: "add", textContent: "+" });
     add.setAttribute("aria-label", `Add ${p?.shop_name || i.name}`);
-    const title = p && p.full_name !== p.name ? p.full_name : i.name;
+    const title = p ? p.full_name.replace(/ \(kg\)$/, "") : i.name;
     add.onclick = () => onAdd(`${title} (${eur(i.price)}${i.per_kg ? "/kg" : ""})`, add);
     return el("tr", {}, el("td", {}, name), cell(i.per_kg ? `${i.qty} kg` : i.qty), cell(eur(i.price) + (i.per_kg ? "/kg" : "")), cell(eur(i.amount)), el("td", {}, add));
   };

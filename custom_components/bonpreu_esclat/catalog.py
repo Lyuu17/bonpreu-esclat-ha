@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from bisect import bisect_left
+from collections import Counter
 import html
 import re
 import unicodedata
@@ -23,10 +24,18 @@ def norm(text: str) -> str:
 
 
 class Catalog:
+    norm = staticmethod(norm)
+
     def __init__(self, rows):
         self._rows = sorted((norm(slug), slug, pid, img) for slug, pid, img in rows)
         self._keys = [r[0] for r in self._rows]
         self._ids = {r[2]: r for r in self._rows}
+        words = Counter(w for r in self._rows for w in r[1].lower().split("-") if not w.isascii())
+        self._accents = {re.sub(r"[^\x00-\x7f]", "+", w): w for w, _ in reversed(words.most_common())}  # commonest wins
+
+    def accents(self, text):
+        """Store tills print "+" for accented letters: CAF+ is CAFÈ."""
+        return re.sub(r"[\w+]*\+[\w+]*", lambda m: self._accents.get(m[0].lower(), "").upper() or m[0], text)
 
     @staticmethod
     def _out(row):

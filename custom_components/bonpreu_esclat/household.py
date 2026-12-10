@@ -86,6 +86,7 @@ class Household:
         """Remember exactly which product was added to the list under this name."""
         self.saved["picked"][norm(name)] = product_id
         await self.async_save()
+        await self.async_rebuild()
 
     def _find(self, names):
         """{name on the list: (catalog product id, sure)}"""
@@ -124,7 +125,8 @@ class Household:
 
     async def async_rebuild(self):
         self.products = await self.hass.async_add_executor_job(
-            build, self.receipts, dict(self.saved["aliases"]), list(self.saved["variable"]), self.catalog)
+            build, self.receipts, dict(self.saved["aliases"]), list(self.saved["variable"]), self.catalog,
+            dict(self.saved["picked"]))
         for c in self.accounts:
             c.async_update_listeners()
 

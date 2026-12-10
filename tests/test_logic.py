@@ -42,4 +42,10 @@ used = set(re.findall(r'_ws\("(\w+)"', card)) | set(
 assert "`bonpreu_esclat/${type}`" in card and used
 assert used == set(re.findall(r'f"\{DOMAIN\}/(\w+)"', (root / "websocket.py").read_text(encoding="utf-8"))), used
 assert [drop_label(n) for n in ("1Q Pit", "MARCA 1Q Platan", "A1Q B", "11Q B")] == ["Pit", "MARCA Platan", "A1Q B", "11Q B"]
+till = Catalog([["cafè-càpsules", "5", ""], ["cafè-molt", "6", ""], ["cafó", "7", ""]])
+assert till.accents("CAF+ C+PSULES L'OR S A+B 1+1") == "CAFÈ CÀPSULES L'OR S A+B 1+1"
+cafe = [{"ok": True, "when": "2026-01-01", "store": "", "who": "", "items": [{"name": "CAF+ C+P", "per_kg": False, "price": 1}]}]
+assert build(cafe, {}, [], till)[0]["full_name"] == "CAFÈ C+P"
+p = build(cafe, {}, [], till, {"caf-c-p": "6"})[0]
+assert (p["name"], p["full_name"], p["shop_id"], p["sure"]) == ("CAF+ C+P", "Cafè molt", "6", True)
 print("logic ok")

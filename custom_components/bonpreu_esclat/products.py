@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 
-def build(receipts: list, aliases: dict, variable: list, catalog=None) -> list[dict]:
+def build(receipts: list, aliases: dict, variable: list, catalog=None, picked=None) -> list[dict]:
     """One entry per product, most bought first. `receipts` go oldest to newest."""
     products: dict[str, dict] = {}
     for r in receipts:
@@ -25,9 +25,11 @@ def build(receipts: list, aliases: dict, variable: list, catalog=None) -> list[d
         p["price"], p["date"] = h[-1]["price"], h[-1]["date"]
         p["variable"] = p["name"] in variable
         p["change"] = round(p["price"] - h[-2]["price"], 2) if len(h) > 1 and not p["variable"] else 0
-        found = [m for n in p["receipt_names"] if catalog and (m := catalog.match(n))[0]]
+        match = lambda n: (hit, True) if (hit := catalog.get((picked or {}).get(catalog.norm(n)))) else catalog.match(n)  # noqa: E731
+        found = [m for n in p["receipt_names"] if catalog and (m := match(n))[0]]
+        p["label"] = catalog.accents(p["name"]) if catalog else p["name"]
         hit, sure = max(found, key=lambda m: m[1], default=(None, False))
         p["shop_id"], p["sure"] = hit["id"] if hit else "", sure
         p["shop_name"] = hit["name"] if hit else ""
-        p["image"], p["full_name"] = hit["image"] if hit else "", hit["name"] if sure else p["name"]
+        p["image"], p["full_name"] = hit["image"] if hit else "", hit["name"] if sure else p["label"]
     return sorted(products.values(), key=lambda p: (-p["bought"], p["name"]))
