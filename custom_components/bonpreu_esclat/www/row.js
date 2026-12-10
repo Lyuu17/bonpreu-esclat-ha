@@ -2,7 +2,9 @@
 import { el } from "./dom.js";
 
 export function row({ name, sub, image, onAdd, onOpen }) {
-  const pic = image ? el("img", { src: image, alt: "", loading: "lazy", referrerPolicy: "no-referrer" }) : el("div", { className: "ph" });
+  const icon = () => el("div", { className: "ph" }, el("ha-icon", { icon: "mdi:basket-outline" }));
+  const pic = image ? el("img", { loading: "lazy", referrerPolicy: "no-referrer", alt: "", src: image }) : icon();
+  if (image) pic.onerror = () => pic.replaceWith(icon());
   const main = el(onOpen ? "button" : "div", { className: "main" }, el("div", { className: "n", textContent: name, title: name }), sub);
   if (onOpen) main.onclick = onOpen;
   const btn = el("button", { className: "add", textContent: "+" });

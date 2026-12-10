@@ -5,7 +5,7 @@ input.q{width:100%;box-sizing:border-box;padding:12px;font:inherit;color:var(--p
 h3{margin:16px 0 4px;font-size:.9em;font-weight:500;color:var(--secondary-text-color)}
 .row{display:flex;align-items:center;gap:12px;min-height:52px}
 .row img,.row .ph{width:40px;height:40px;border-radius:8px;object-fit:contain;background:#fff;flex:none}
-.row .ph{background:var(--secondary-background-color)}
+.row .ph{background:var(--secondary-background-color);color:var(--secondary-text-color);display:flex;align-items:center;justify-content:center}
 .main{flex:1;min-width:0;text-align:left;background:none;border:0;font:inherit;color:inherit;padding:6px 0}
 button.main{cursor:pointer}
 .main .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

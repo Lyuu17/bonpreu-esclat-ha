@@ -33,15 +33,23 @@ class Catalog:
         return {"id": row[2], "slug": row[1], "name": name[:1].upper() + name[1:], "image": row[3]}
 
     def match(self, receipt_name):
-        """Catalog product for a (shortened) receipt name, only when there is no doubt."""
+        """(product, sure) for a shortened receipt name. When not sure, only its picture is good enough to use."""
+        receipt_name = receipt_name.replace("1Q ", "")  # a quality label the shop does not use
         key = norm(receipt_name)
-        if len(key) < 12:
-            return None
+        if len(key) < 8:
+            return None, False
         i = bisect_left(self._keys, key)
         hits = [r for r in self._rows[i : i + 2] if r[0].startswith(key)]
-        if hits and (hits[0][0] == key or len(hits) == 1):
-            return self._out(hits[0])
-        return None
+        if hits:
+            return self._out(hits[0]), len(key) >= 12 and (hits[0][0] == key or len(hits) == 1)
+        # store receipts order the words differently, and print "+" for an accented letter
+        words = []
+        for token in receipt_name.split():
+            words += [norm(max(token.split("+"), key=len))] if "+" in token else [f"-{w}" for w in norm(token).split("-") if w]
+        if len(words) < 2:
+            return None, False
+        hits = {r[0]: r for r in self._rows if all(w in f"-{r[0]}" for w in words)}
+        return (self._out(hits[min(hits, key=len)]), False) if 0 < len(hits) <= 6 else (None, False)
 
     def search(self, query, limit=20):
         words = norm(query).split("-")
